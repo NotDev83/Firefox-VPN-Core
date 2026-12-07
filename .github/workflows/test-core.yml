@@ -1,0 +1,52 @@
+name: Core verification
+
+on:
+  push:
+    branches: [notdev-core20]
+    paths:
+      - "**/*.go"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/test-core.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the owned core
+        uses: actions/checkout@v7
+        with:
+          ref: notdev-core20
+
+      - name: Set up the exact Go toolchain
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check Go formatting
+        shell: bash
+        run: |
+          files="$(git ls-files '*.go')"
+          unformatted="$(gofmt -l $files)"
+          if [[ -n "$unformatted" ]]; then
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+
+      - name: Run core tests
+        run: go test -mod=readonly ./...
+
+      - name: Cross-build the Windows core
+        shell: bash
+        run: |
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=false -o "$RUNNER_TEMP/Firefox-VPN-Core.exe" ./cmd/arman-vpn-core
+          test -s "$RUNNER_TEMP/Firefox-VPN-Core.exe"
