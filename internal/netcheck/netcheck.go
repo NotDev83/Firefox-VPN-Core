@@ -1,7 +1,6 @@
-// Package netcheck tells whether this device reaches the internet at all,
-// outside the tunnel, so a failed connection to Mozilla can be told apart
-// from a device without internet: a network that filters Mozilla answers
-// these checks, one without internet does not.
+// Package netcheck tells whether this device reaches the internet through
+// its normal network path, so a failed connection to Mozilla can be told
+// apart from a device without internet.
 //
 // It asks the connectivity checks of Google, Microsoft, and Apple, which
 // operating systems use for the same question, and Baidu, which answers in
@@ -19,7 +18,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/armanlife/arman-vpn-client/core/internal/egress"
 )
 
 // Result is what a check found.
@@ -102,10 +100,9 @@ func probe(ctx context.Context, list []site) Result {
 	client := &http.Client{
 		Transport: &http.Transport{
 			Proxy: nil,
-			// Outside the TUN adapter while the TUN mode runs: the check is
-			// about the network itself.
+			// Use the host's network stack, not Mozilla's proxy.
 			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-				return egress.Dialer(Timeout).DialContext(ctx, network, address)
+				return (&net.Dialer{Timeout: Timeout}).DialContext(ctx, network, address)
 			},
 			DisableKeepAlives: true,
 		},
