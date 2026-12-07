@@ -9,10 +9,10 @@ import (
 // dashboard, the status screen, the tray tooltip, and -version. The build
 // sets it from app/pubspec.yaml (scripts/build-*.ps1):
 //
-//	-ldflags "-X github.com/armanlife/arman-vpn-client/core/internal/version.Current=1.1.0"
+//	-ldflags "-X github.com/armanlife/arman-vpn-client/core/internal/version.Current=2.0.22"
 //
 // "0.0.0" is a development build.
-var Current = "0.0.0"
+var Current = "2.0.22"
 
 // Newer reports whether version a is newer than b ("major.minor.patch";
 // missing or unparsable parts count as 0).
