@@ -67,10 +67,10 @@ func TestAPIRelayKeepsOtherTransports(t *testing.T) {
 // never in its URL, while preserving the original request.
 func TestRelayTransportForwardsToTarget(t *testing.T) {
 	var got struct {
-		path, target, key, method, header, body string
+		path, query, target, key, method, header, body string
 	}
 	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got.path, got.target, got.key = r.URL.Path, r.Header.Get("X-Relay-Target"), r.Header.Get("X-Relay-Secret")
+		got.path, got.query, got.target, got.key = r.URL.Path, r.URL.RawQuery, r.Header.Get("X-Relay-Target"), r.Header.Get("X-Relay-Secret")
 		got.method, got.header = r.Method, r.Header.Get("Authorization")
 		body, _ := io.ReadAll(r.Body)
 		got.body = string(body)
@@ -79,7 +79,7 @@ func TestRelayTransportForwardsToTarget(t *testing.T) {
 		io.WriteString(w, "from the target")
 	}))
 	defer relay.Close()
-	base, _ := url.Parse(relay.URL)
+	base, _ := url.Parse(relay.URL + "/worker/random?secret=must-not-leak#fragment")
 	rt := &relayTransport{relay: base, secret: "s3", base: relay.Client().Transport}
 
 	req, _ := http.NewRequest(http.MethodPost, "https://vpn.mozilla.org/api/v1/fpn/token?a=1&b=2", strings.NewReader(`{"x":1}`))
@@ -90,7 +90,7 @@ func TestRelayTransportForwardsToTarget(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	if got.path != "/v1/relay" || got.target != "https://vpn.mozilla.org/api/v1/fpn/token?a=1&b=2" || got.key != "s3" {
+	if got.path != "/worker/random/v1/relay" || got.query != "" || got.target != "https://vpn.mozilla.org/api/v1/fpn/token?a=1&b=2" || got.key != "s3" {
 		t.Fatalf("relay got target %q key %q", got.target, got.key)
 	}
 	if got.method != http.MethodPost || got.header != "Bearer test" || got.body != `{"x":1}` {
