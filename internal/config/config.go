@@ -468,11 +468,13 @@ func Load(path string) (cfg Config, created bool, err error) {
 	if raw := strings.TrimSpace(cfg.Network.APIRelay); raw != "" {
 		if u, parseErr := url.Parse(raw); parseErr == nil {
 			query := u.Query()
-			if secret := query.Get("secret"); secret != "" && cfg.Network.APIRelaySecret == "" {
+			if secret := query.Get("secret"); secret != "" {
+				if cfg.Network.APIRelaySecret == "" {
+					cfg.Network.APIRelaySecret = secret
+				}
 				query.Del("secret")
 				u.RawQuery = query.Encode()
 				cfg.Network.APIRelay = u.String()
-				cfg.Network.APIRelaySecret = secret
 				rewrite = true
 			}
 		}
