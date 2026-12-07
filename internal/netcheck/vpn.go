@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/armanlife/arman-vpn-client/core/internal/egress"
 )
 
 // fastlyASN is Fastly's network, where Firefox VPN's exits are.
@@ -18,12 +17,11 @@ const fastlyASN = 54113
 // exit probe asks through the tunnel (ip.sb); tests replace it.
 var detailsURL = "https://api-ipv4.ip.sb/geoip"
 
-// InsideVPN reports whether this device's own traffic, outside the tunnel,
-// already leaves the internet through Fastly, the network of Firefox VPN's
-// exits (and of iCloud Private Relay's): the internet itself goes through
-// such a VPN, on this device or another (a TV that uses a computer's
-// proxy). Mozilla's proxies let only web ports through, so this program's
-// own connection to Mozilla is cut there. False when it cannot tell; tests
+// InsideVPN reports whether this device's own traffic, through the
+// host's normal network path, already leaves the internet through Fastly,
+// the network of Firefox VPN's exits (and of iCloud Private Relay's).
+// Mozilla's proxies let only web ports through, so this program's own
+// connection to Mozilla is cut there. False when it cannot tell; tests
 // replace it.
 var InsideVPN = insideVPN
 
@@ -32,9 +30,9 @@ func insideVPN(ctx context.Context) bool {
 	defer cancel()
 	client := &http.Client{Transport: &http.Transport{
 		Proxy: nil,
-		// Outside the TUN adapter while the TUN mode runs, as the check.
+		// Use the host's network stack, not Mozilla's proxy.
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			return egress.Dialer(Timeout).DialContext(ctx, network, address)
+			return (&net.Dialer{Timeout: Timeout}).DialContext(ctx, network, address)
 		},
 		DisableKeepAlives: true,
 	}}
