@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/armanlife/arman-vpn-client/core/internal/fxa"
+	"github.com/armanlife/arman-vpn-client/core/internal/resolver"
 )
 
 // A browser sign-in is refused before anything runs when the email or the
@@ -224,4 +225,12 @@ func TestBrowserSignInWaitsForConfirmation(t *testing.T) {
 			t.Fatalf("waitSessionConfirmed = %v, want context.Canceled", err)
 		}
 	})
+}
+
+
+func TestSignInFailureExplainsDNSConfiguration(t *testing.T) {
+	problem := signInFailure(resolver.ErrServersOnly)
+	if problem.code != signInDNS || !strings.Contains(problem.text, "DNS servers did not answer") {
+		t.Fatalf("DNS failure was not explained: %+v", problem)
+	}
 }
