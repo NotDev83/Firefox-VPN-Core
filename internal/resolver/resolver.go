@@ -24,7 +24,6 @@ import (
 
 	"golang.org/x/net/proxy"
 
-	"github.com/armanlife/arman-vpn-client/core/internal/egress"
 )
 
 const (
@@ -425,7 +424,7 @@ func clampTTL(ttl time.Duration) time.Duration {
 }
 
 func systemLookup(ctx context.Context, host string) (Result, error) {
-	addrs, err := egress.LookupNetIP(ctx, host)
+	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 	if err != nil {
 		return Result{}, err
 	}
@@ -452,7 +451,7 @@ func (r *Resolver) DialWithin(ctx context.Context, wait time.Duration, network, 
 // dial connects within wait after the name is known; 0 means ctx alone limits
 // it.
 func (r *Resolver) dial(ctx context.Context, wait time.Duration, network, address string) (net.Conn, error) {
-	d := egress.Dialer(0)
+	d := &net.Dialer{}
 	limit := func() (context.Context, context.CancelFunc) {
 		if wait <= 0 {
 			return ctx, func() {}
@@ -790,7 +789,7 @@ func DialBoth(ctx context.Context, address string) (net.Conn, error) {
 		return p.dial.DialContext(ctx, "tcp", address)
 	}
 	r := Current()
-	d := egress.Dialer(0)
+	d := &net.Dialer{}
 	if r.System() {
 		return d.DialContext(ctx, "tcp", address)
 	}
@@ -841,7 +840,7 @@ func newStreamServer(kind, host, port string) *streamServer {
 // dial connects to the server over UDP, or over a stream: TCP, or TLS for
 // DNS over TLS.
 func (s *streamServer) dial(ctx context.Context, network string) (net.Conn, error) {
-	d := egress.Dialer(0)
+	d := &net.Dialer{}
 	addr := net.JoinHostPort(s.host, s.port)
 	if network == "udp" {
 		return d.DialContext(ctx, "udp", addr)
