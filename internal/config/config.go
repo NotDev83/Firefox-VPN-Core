@@ -416,7 +416,7 @@ func Default() Config {
 			APIRelayECH:        RelayECHOn,
 			GuardianEndpoint:   guardian.DefaultEndpoint,
 			HelloSplit:         hellosplit.Auto,
-			WarpEnabled:        true,
+			WarpEnabled:        false,
 		},
 		DNS: DNS{
 			Servers:          append([]string(nil), DefaultDNSServers...),
@@ -571,6 +571,28 @@ func Load(path string) (cfg Config, created bool, err error) {
 	if followsDefaults(cfg.Routing.Warp, DefaultWarpRules) && !slices.Equal(cfg.Routing.Warp, DefaultWarpRules) {
 		cfg.Routing.Warp = append([]string(nil), DefaultWarpRules...)
 		rewrite = true
+	}
+	// NotDev uses its own Aether/Xray transport instead of this core's WARP.
+	// Keep old config files compatible, but never start or route through WARP.
+	if cfg.Network.WarpEnabled || cfg.Network.WarpOnly || cfg.Network.WarpAlways {
+		cfg.Network.WarpEnabled = false
+		cfg.Network.WarpOnly = false
+		cfg.Network.WarpAlways = false
+		rewrite = true
+	}
+	// Migrate the legacy relay secret out of the URL before any request is made.
+	if raw := strings.TrimSpace(cfg.Network.APIRelay); raw != "" {
+		if u, parseErr := url.Parse(raw); parseErr == nil {
+			if secret := u.Query().Get("secret"); secret != "" {
+				if strings.TrimSpace(cfg.Network.APIRelaySecret) == "" {
+					cfg.Network.APIRelaySecret = secret
+				}
+				u.RawQuery = ""
+				u.Fragment = ""
+				cfg.Network.APIRelay = u.String()
+				rewrite = true
+			}
+		}
 	}
 	cfg.Network.UpstreamProxy = CleanUpstreamProxy(cfg.Network.UpstreamProxy)
 	if cfg.Accounts.Order == nil {
