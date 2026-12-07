@@ -11,7 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/armanlife/arman-vpn-client/core/internal/egress"
 	"github.com/armanlife/arman-vpn-client/core/internal/logx"
 	"github.com/armanlife/arman-vpn-client/core/internal/resolver"
 	"github.com/armanlife/arman-vpn-client/core/internal/routing"
@@ -71,24 +70,19 @@ type RoutedOpener struct {
 	closed atomic.Bool
 }
 
-// directDial opens the connections routed directly with the local
-// network's own DNS, not dns.servers: they go to the local country's
-// sites, whose names its DNS answers best (with the nearest servers), and a
-// filtering DNS only hijacks foreign names. While the TUN mode runs, both
-// the connection and the DNS go outside the TUN adapter (egress).
+// directDial opens a connection through the host's normal network stack.
+// The host's own VPN and routing policy therefore remain authoritative.
 // remoteDirectDial does the same for clients on other devices, but never
 // connects to this machine itself (refuseThisMachine).
 func directDial(ctx context.Context, network, address string) (net.Conn, error) {
-	return egress.ClientDialer(0).DialContext(ctx, network, address)
+	return (&net.Dialer{}).DialContext(ctx, network, address)
 }
 
 func remoteDirectDial(ctx context.Context, network, address string) (net.Conn, error) {
-	d := egress.ClientDialer(0)
-	d.Control = func(network, address string, c syscall.RawConn) error {
-		if err := refuseThisMachine(network, address, c); err != nil {
-			return err
-		}
-		return egress.Control(network, address, c)
+	d := &net.Dialer{
+		Control: func(network, address string, c syscall.RawConn) error {
+			return refuseThisMachine(network, address, c)
+		},
 	}
 	return d.DialContext(ctx, network, address)
 }
