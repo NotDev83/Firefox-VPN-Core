@@ -664,7 +664,7 @@ func TestResetConnection(t *testing.T) {
 		t.Fatalf("proxy: %+v", got.Proxy)
 	}
 	if got.Network.HelloSplit != def.Network.HelloSplit || !got.Network.SharedRelayEnabled ||
-		!got.Network.WarpEnabled || got.Network.WarpAlways || got.Network.Edge != "" {
+		got.Network.WarpEnabled || got.Network.WarpOnly || got.Network.WarpAlways || got.Network.Edge != "" {
 		t.Fatalf("network: %+v", got.Network)
 	}
 	if got.Network.APIRelay != "https://relay.example/" || got.Network.APIRelayEnabled ||
