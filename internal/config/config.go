@@ -36,7 +36,7 @@ const FileName = "config.json"
 // Default values for a new config file.
 const (
 	DefaultProxyListen            = "127.0.0.1:10810"
-	DefaultDashboardListen        = "127.0.0.1:10820"
+	DefaultDashboardListen        = "127.0.0.1:11820"
 	DefaultSwitchThresholdPercent = 95
 )
 
@@ -259,6 +259,8 @@ type Network struct {
 	// (docs/relay: a Cloudflare Worker or a PHP file). The VPN traffic
 	// never uses it.
 	APIRelay string `json:"api_relay"`
+	// APIRelaySecret is sent only in the relay authentication header.
+	APIRelaySecret string `json:"api_relay_secret,omitempty"`
 	// APIRelayEnabled uses APIRelay (APIRelayInUse): while off, the address
 	// stays set. It controls only the personal relay, independently of the
 	// shared relay pool. On by default for an address already configured.
@@ -333,6 +335,10 @@ var DefaultDNSServers = []string{
 
 // Default returns the configuration written for a new data directory.
 func Default() Config {
+	dashboardListen := DefaultDashboardListen
+	if listen := strings.TrimSpace(os.Getenv("NOTDEV_FIREFOX_DASHBOARD_LISTEN")); listen != "" {
+		dashboardListen = listen
+	}
 	return Config{
 		Version: CurrentVersion,
 		Proxy: Proxy{
@@ -349,10 +355,10 @@ func Default() Config {
 		},
 		Dashboard: Dashboard{
 			Enabled: true,
-			Listen:  DefaultDashboardListen,
+			Listen:  dashboardListen,
 		},
 		Network: Network{
-			APIRelayEnabled:    true,
+			APIRelayEnabled:    false,
 			SharedRelayEnabled: true,
 			APIRelayECH:        RelayECHOn,
 			GuardianEndpoint:   guardian.DefaultEndpoint,
@@ -454,6 +460,22 @@ func Load(path string) (cfg Config, created bool, err error) {
 			Warn(fmt.Sprintf("%s: ignored %s (not a setting of this version); the file is rewritten without it", path, strings.TrimPrefix(err.Error(), "json: ")))
 		}
 		rewrite = true
+	}
+	if listen := strings.TrimSpace(os.Getenv("NOTDEV_FIREFOX_DASHBOARD_LISTEN")); listen != "" && cfg.Dashboard.Listen != listen {
+		cfg.Dashboard.Listen = listen
+		rewrite = true
+	}
+	if raw := strings.TrimSpace(cfg.Network.APIRelay); raw != "" {
+		if u, parseErr := url.Parse(raw); parseErr == nil {
+			query := u.Query()
+			if secret := query.Get("secret"); secret != "" && cfg.Network.APIRelaySecret == "" {
+				query.Del("secret")
+				u.RawQuery = query.Encode()
+				cfg.Network.APIRelay = u.String()
+				cfg.Network.APIRelaySecret = secret
+				rewrite = true
+			}
+		}
 	}
 	if cfg.Version > CurrentVersion {
 		return Config{}, false, fmt.Errorf("%s has config version %d; this build supports up to %d", path, cfg.Version, CurrentVersion)
