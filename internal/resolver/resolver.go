@@ -224,6 +224,10 @@ func (r *Resolver) Lookup(ctx context.Context, host string) (Result, error) {
 	}
 	result, ttl, err := r.race(ctx, host)
 	if err != nil {
+		if !errors.Is(ctx.Err(), context.Canceled) {
+			// A deadline that ran out means the configured DNS servers did not answer.
+			err = serversOnlyError{err}
+		}
 		return Result{}, err
 	}
 	r.remember(host, result, clampTTL(ttl))
@@ -261,6 +265,10 @@ func (r *Resolver) LookupIPv6(ctx context.Context, host string) (Result, error) 
 	result, ttl, err := r.raceWith(ctx, host, server.lookup6)
 	if err != nil {
 		if !r.fallback {
+			if !errors.Is(ctx.Err(), context.Canceled) {
+				// A deadline that ran out means the configured DNS servers did not answer.
+				err = serversOnlyError{err}
+			}
 			return Result{}, err
 		}
 		system, sysErr := r.system(ctx, host)
@@ -415,6 +423,16 @@ func (e serverErrors) Error() string {
 }
 
 func (e serverErrors) Unwrap() []error { return e }
+
+// ErrServersOnly matches a lookup where every configured DNS server failed
+// while system DNS fallback is disabled.
+var ErrServersOnly = errors.New("configured DNS servers did not answer")
+
+type serversOnlyError struct{ error }
+
+func (e serversOnlyError) Unwrap() error { return e.error }
+
+func (e serversOnlyError) Is(target error) bool { return target == ErrServersOnly }
 
 func clampTTL(ttl time.Duration) time.Duration {
 	if ttl <= 0 {
