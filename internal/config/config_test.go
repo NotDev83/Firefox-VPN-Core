@@ -556,3 +556,22 @@ func TestIPVersionDefaultsToAuto(t *testing.T) {
 		}
 	}
 }
+
+
+func TestLegacyRelaySecretMovesOutOfURL(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	raw := `{"network":{"api_relay":"https://relay.example/r/abc?secret=legacy&keep=yes"}}`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Network.APIRelaySecret != "legacy" {
+		t.Fatalf("legacy secret was not migrated: %+v", cfg.Network)
+	}
+	if cfg.Network.APIRelay != "https://relay.example/r/abc?keep=yes" {
+		t.Fatalf("relay URL still contains legacy secret or lost other query values: %q", cfg.Network.APIRelay)
+	}
+}
