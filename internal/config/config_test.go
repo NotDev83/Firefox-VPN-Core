@@ -25,6 +25,9 @@ func TestLoadCreatesDefaultConfig(t *testing.T) {
 	if cfg.Accounts.SwitchThresholdPercent != 95 {
 		t.Fatalf("unexpected account defaults: %+v", cfg.Accounts)
 	}
+	if cfg.Network.WarpEnabled || cfg.Network.WarpOnly || cfg.Network.WarpAlways {
+		t.Fatalf("NotDev core must not enable bundled WARP: %+v", cfg.Network)
+	}
 
 	again, created, err := Load(path)
 	if err != nil || created {
@@ -126,6 +129,34 @@ func TestPersonalAndSharedRelaySelectionAreIndependent(t *testing.T) {
 				t.Fatal("one relay switch changed the other relay's availability")
 			}
 		})
+	}
+}
+
+
+// NotDev's existing Worker URL format includes a generated /r/<path>
+// route. Legacy secrets in the query are moved to the dedicated field.
+func TestLoadMigratesLegacyRelaySecretAndDisablesWarp(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	raw := `{"network":{"api_relay":"https://worker.example/r/0123456789abcdef?secret=legacy-secret","api_relay_enabled":true,"warp_enabled":true,"warp_only":true,"warp_always":true}}`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Network.APIRelay != "https://worker.example/r/0123456789abcdef" || cfg.Network.APIRelaySecret != "legacy-secret" {
+		t.Fatalf("legacy relay was not migrated safely: %+v", cfg.Network)
+	}
+	if cfg.Network.WarpEnabled || cfg.Network.WarpOnly || cfg.Network.WarpAlways {
+		t.Fatalf("legacy WARP settings must be disabled: %+v", cfg.Network)
+	}
+	saved, err := securefile.ReadProtected(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(saved), "legacy-secret") || strings.Contains(string(saved), "?secret=") {
+		t.Fatalf("relay secret must not remain in plaintext config: %s", saved)
 	}
 }
 
