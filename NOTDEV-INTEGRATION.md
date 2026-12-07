@@ -41,9 +41,11 @@ proving the host does not consume them.
   relay pool, and upstream-proxy options. Those are not host-facing features.
 - This Core 1.0.20 base has no bundled WARP engine. Do not reintroduce
   WARP-specific code: NotDev provides its own Aether/MASQUE and Xray paths.
-- Do not remove SOCKS5 UDP support while removing the core's separate TUN
-  implementation. UDP carried by the Firefox SOCKS service is a distinct
-  capability.
+- The core no longer ships its own desktop/mobile TUN service or TUN
+  system-proxy mode; NotDev owns the system-wide TUN.
+- Keep the core's local SOCKS5 UDP support. The shared FakeDNS and UDP
+  helpers under `internal/tun` are retained; they are separate from the
+  removed TUN service.
 
 ## Change policy
 
