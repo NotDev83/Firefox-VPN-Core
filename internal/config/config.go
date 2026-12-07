@@ -458,6 +458,7 @@ func ResetConnection(cfg Config) Config {
 	cfg.Proxy.MaxConnections = def.Proxy.MaxConnections
 	n := def.Network
 	n.APIRelay = cfg.Network.APIRelay
+	n.APIRelaySecret = cfg.Network.APIRelaySecret
 	n.UpstreamProxyType = cfg.Network.UpstreamProxyType
 	n.UpstreamProxy = cfg.Network.UpstreamProxy
 	n.UpstreamProxyUsername = cfg.Network.UpstreamProxyUsername
