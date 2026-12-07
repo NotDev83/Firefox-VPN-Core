@@ -14,7 +14,6 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 
-	"github.com/armanlife/arman-vpn-client/core/internal/egress"
 )
 
 const (
@@ -30,15 +29,14 @@ type dohServer struct {
 
 // newDoHClient is replaced in tests to trust a local server. The client
 // never uses an HTTP proxy from the environment and resolves the server's
-// own name, if any, with the system resolver (while the TUN mode runs, the
-// physical network's DNS: egress).
+// own name, if any, with the system resolver.
 var newDoHClient = func() *http.Client {
 	return &http.Client{
 		Timeout: queryTimeout,
 		Transport: &http.Transport{
 			Proxy: nil,
 			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-				return egress.Dialer(queryTimeout).DialContext(ctx, network, address)
+				return (&net.Dialer{Timeout: queryTimeout}).DialContext(ctx, network, address)
 			},
 			TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12},
 			ForceAttemptHTTP2:   true,
