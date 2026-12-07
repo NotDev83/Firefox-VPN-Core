@@ -1,9 +1,5 @@
 name: Sync Firefox VPN Core
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/sync-upstream-core.yml"
   workflow_dispatch:
     inputs:
       upstream_commit:
