@@ -61,8 +61,7 @@ func TestTheConnectionsAreListed(t *testing.T) {
 	_, _ = s.openTarget(client, "c.com:22", "127.0.0.1:5003", "http")
 	s.upstream = opener{err: errors.New("no route")}
 	_, _ = s.openTarget(client, "d.com:443", "127.0.0.1:5004", "http")
-	s.Inbound = "tun"
-	s.Conns.refused(s.inbound("socks5"), "198.18.0.1:5005", "e.com:25", RoutePort)
+	conns.refused("socks5", "198.18.0.1:5005", "e.com:25", RoutePort)
 
 	got := map[string]string{}
 	for _, c := range conns.List() {
@@ -74,7 +73,7 @@ func TestTheConnectionsAreListed(t *testing.T) {
 		"b.com:443":       "blocked  http",
 		"c.com:22":        "port  http",
 		"d.com:443":       "failed  http",
-		"e.com:25":        "port  tun",
+		"e.com:25":        "port  socks5",
 	}
 	for k, v := range want {
 		if got[k] != v {
