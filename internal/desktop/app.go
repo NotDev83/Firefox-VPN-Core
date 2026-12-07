@@ -148,8 +148,7 @@ func RunApp(paths service.DataPaths, verbose bool) error {
 	// it connects when the user presses the button (POST /api/power).
 	d.Off()
 	// The app's own updates (Windows, Linux, macOS): this core is in core/
-	// of the app's folder, or in the macOS bundle's Contents/MacOS. After
-	// an update, an older TUN service updates itself.
+	// of the app's folder, or in the macOS bundle's Contents/MacOS.
 	if exe, err := os.Executable(); err == nil {
 		appDir := update.AppDir(exe)
 		if update.HasApp(appDir) {
