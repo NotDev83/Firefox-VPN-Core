@@ -19,7 +19,6 @@ import (
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/armanlife/arman-vpn-client/core/internal/controlplane"
-	"github.com/armanlife/arman-vpn-client/core/internal/egress"
 	"github.com/armanlife/arman-vpn-client/core/internal/logx"
 )
 
@@ -87,9 +86,12 @@ func newH3ProxySession(proxyURL *url.URL, token string, timeout time.Duration) (
 		}
 		var lastErr error
 		for _, ip := range ips {
-			// Of ip's family, and outside the TUN adapter while the TUN mode
-			// runs.
-			uc, err := egress.ListenUDP(ip)
+			// Open an unconnected UDP socket of the address family.
+			network := "udp4"
+			if ip.Is6() {
+				network = "udp6"
+			}
+			uc, err := net.ListenUDP(network, nil)
 			if err != nil {
 				lastErr = err
 				continue
