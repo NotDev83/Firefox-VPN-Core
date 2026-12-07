@@ -4,7 +4,6 @@ package netstate
 
 import (
 	"bufio"
-	"net"
 	"os"
 	"slices"
 	"strconv"
