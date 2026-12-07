@@ -400,7 +400,7 @@ var Warn func(string)
 func recoverCorrupt(path string, data []byte, parseErr error) (Config, bool, error) {
 	kept := ""
 	if len(bytes.TrimSpace(data)) > 0 {
-		if err := securefile.WritePrivate(path+".corrupt", data); err != nil {
+		if err := securefile.WriteProtected(path+".corrupt", data); err != nil {
 			return Config{}, false, fmt.Errorf("parsing %s: %w (keeping a copy failed: %v)", path, parseErr, err)
 		}
 		kept = "; the old file is kept as " + filepath.Base(path) + ".corrupt"
@@ -417,7 +417,7 @@ func recoverCorrupt(path string, data []byte, parseErr error) (Config, bool, err
 
 func Load(path string) (cfg Config, created bool, err error) {
 	rewrite := false
-	data, err := os.ReadFile(path)
+	data, err := securefile.ReadProtected(path)
 	if errors.Is(err, os.ErrNotExist) {
 		cfg = Default()
 		if err := Save(path, cfg); err != nil {
@@ -643,7 +643,7 @@ func Save(path string, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	return securefile.WritePrivate(path, append(data, '\n'))
+	return securefile.WriteProtected(path, append(data, '\n'))
 }
 
 // Validate reports the first invalid setting.
