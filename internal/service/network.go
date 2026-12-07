@@ -71,11 +71,11 @@ func configureAPIRelay(n config.Network) error {
 		return fmt.Errorf("network.edge: %w", err)
 	}
 	proxyAddress := n.UpstreamProxyInUse()
-	if err := resolver.SetUpstreamProxy(proxyAddress, n.UpstreamProxyUsername, n.UpstreamProxyPassword); err != nil {
+	if err := resolver.SetUpstreamProxy(n.UpstreamProxyKind(), proxyAddress, n.UpstreamProxyUsername, n.UpstreamProxyPassword); err != nil {
 		return err
 	}
 	if proxyAddress != "" {
-		logx.Info("connections to Mozilla and the control plane go through the upstream proxy=%s", proxyAddress)
+		logx.Info("connections to Mozilla and the control plane go through the upstream proxy=%s kind=%s", proxyAddress, n.UpstreamProxyKind())
 	}
 	raw := strings.TrimSpace(n.APIRelayInUse())
 	if raw != "" {
