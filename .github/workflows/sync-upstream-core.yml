@@ -41,6 +41,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Remove the previous core tree completely before importing the pinned source.
+          # This prevents files that exist only in newer core versions from surviving.
+          git rm -rf .
           cp -a upstream/core/. .
           cp upstream/LICENSE ./LICENSE
           rm -rf upstream
