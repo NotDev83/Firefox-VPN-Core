@@ -60,4 +60,5 @@ jobs:
           git commit -m "sync: mirror Firefox VPN core from upstream"
           git push
 
+# Core 1.0.20 is imported from the exact pinned upstream commit.
 # Manual syncs are also available through workflow_dispatch.
