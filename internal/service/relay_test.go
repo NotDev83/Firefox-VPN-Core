@@ -43,7 +43,7 @@ func TestAPIRelayKeepsOtherTransports(t *testing.T) {
 		t.Fatal("a relay turned off must not be installed")
 	}
 
-	if err := configureAPIRelay(config.Network{APIRelay: "https://relay.example/?secret=k", APIRelayEnabled: true}); err != nil {
+	if err := configureAPIRelay(config.Network{APIRelay: "https://relay.example/", APIRelaySecret: "k", APIRelayEnabled: true}); err != nil {
 		t.Fatal(err)
 	}
 	if controlplane.Transport() == (http.RoundTripper)(fixture) || controlplane.Transport() != apiRelayTransport {
@@ -63,15 +63,15 @@ func TestAPIRelayKeepsOtherTransports(t *testing.T) {
 	}
 }
 
-// A request goes to the relay with the target in its url parameter, next
-// to the relay's own key, with the method, headers, and body; the answer
+// A request goes to the relay route with target and secret in headers,
+// never in the URL; method, other headers, and body are preserved. The answer
 // keeps the original request.
 func TestRelayTransportForwardsToTarget(t *testing.T) {
 	var got struct {
-		target, key, method, header, body string
+		path, target, key, method, header, body string
 	}
 	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got.target, got.key = r.URL.Query().Get("url"), r.URL.Query().Get("secret")
+		got.path, got.target, got.key = r.URL.Path, r.Header.Get("X-Relay-Target"), r.Header.Get("X-Relay-Secret")
 		got.method, got.header = r.Method, r.Header.Get("Authorization")
 		body, _ := io.ReadAll(r.Body)
 		got.body = string(body)
@@ -80,8 +80,8 @@ func TestRelayTransportForwardsToTarget(t *testing.T) {
 		io.WriteString(w, "from the target")
 	}))
 	defer relay.Close()
-	base, _ := url.Parse(relay.URL + "/relay.php?secret=s3")
-	rt := &relayTransport{relay: base, base: relay.Client().Transport}
+	base, _ := url.Parse(relay.URL)
+	rt := &relayTransport{relay: base, secret: "s3", base: relay.Client().Transport}
 
 	req, _ := http.NewRequest(http.MethodPost, "https://vpn.mozilla.org/api/v1/fpn/token?a=1&b=2", strings.NewReader(`{"x":1}`))
 	req.Header.Set("Authorization", "Bearer test")
@@ -91,8 +91,8 @@ func TestRelayTransportForwardsToTarget(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	if got.target != "https://vpn.mozilla.org/api/v1/fpn/token?a=1&b=2" || got.key != "s3" {
-		t.Fatalf("relay got target %q key %q", got.target, got.key)
+	if got.path != "/v1/relay" || got.target != "https://vpn.mozilla.org/api/v1/fpn/token?a=1&b=2" || got.key != "s3" {
+		t.Fatalf("relay got path %q target %q key %q", got.path, got.target, got.key)
 	}
 	if got.method != http.MethodPost || got.header != "Bearer test" || got.body != `{"x":1}` {
 		t.Fatalf("relay got %+v", got)
@@ -113,7 +113,7 @@ func TestRelayTransportReportsRefusal(t *testing.T) {
 	}))
 	defer relay.Close()
 	base, _ := url.Parse(relay.URL)
-	rt := &relayTransport{relay: base, base: relay.Client().Transport}
+	rt := &relayTransport{relay: base, secret: "s3", base: relay.Client().Transport}
 	req, _ := http.NewRequest(http.MethodGet, "https://example.com/", nil)
 	_, err := rt.RoundTrip(req)
 	if err == nil || !strings.Contains(err.Error(), "host not allowed") || !strings.Contains(err.Error(), base.Host) {
@@ -154,12 +154,12 @@ func newFallback(t *testing.T) (*relayFallback, *counting, *atomic.Int32) {
 	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		body, _ := io.ReadAll(r.Body)
-		io.WriteString(w, "relayed "+r.URL.Query().Get("url")+" "+string(body))
+		io.WriteString(w, "relayed "+r.Header.Get("X-Relay-Target")+" "+string(body))
 	}))
 	t.Cleanup(relay.Close)
-	base, _ := url.Parse(relay.URL + "/?secret=k")
+	base, _ := url.Parse(relay.URL)
 	direct := &counting{rt: &http.Transport{}}
-	return &relayFallback{direct: direct, relay: &relayTransport{relay: base, base: relay.Client().Transport}}, direct, &hits
+	return &relayFallback{direct: direct, relay: &relayTransport{relay: base, secret: "k", base: relay.Client().Transport}}, direct, &hits
 }
 
 func send(t *testing.T, rt http.RoundTripper, method, target, body string) string {
