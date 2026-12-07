@@ -199,11 +199,11 @@ type Daemon struct {
 	ffVersion   string
 	ffVersionAt time.Time
 
-	// networkChangedAt is when the network last changed: the phone's
-	// report, or a computer's networks (watchNetwork).
+	// networkChangedAt is when the network last changed, as reported by
+	// the host or observed by the network watcher.
 	networkChangedAt time.Time
-	// networkChanges counts the phone's reports, so a reconnect for an
-	// older network stops (reconnectOnNewNetwork).
+	// networkChanges identifies the current network generation, so a reconnect
+	// for an older network stops (reconnectOnNewNetwork).
 	networkChanges atomic.Uint64
 	// flags guards downloading the flags the program does not carry
 	// (flags.go).
@@ -484,7 +484,7 @@ func (d *Daemon) waitForNetwork() bool {
 
 // SetOn turns the proxy on or off while the daemon and its API keep
 // running: off stops the engine, closing the proxy's port, and nothing
-// connects to Mozilla until it is turned on again. The phone app uses it;
+// connects to Mozilla until it is turned on again. The host can use it;
 // it is not stored. It ends an auto-connect attempt and a connect that
 // waits to reach Mozilla (Connect).
 func (d *Daemon) SetOn(on bool) {
@@ -509,8 +509,8 @@ func (d *Daemon) setOn(on bool) {
 
 // RequireLocalToken makes the API answer only clients with the local token
 // (the app) or a browser signed in, also without a dashboard login: a
-// sign-in link from the app (POST /api/session/link) signs it in. The phone
-// sets it, since every app on the phone can reach its loopback.
+// sign-in link from the host (POST /api/session/link) signs it in. The host
+// sets it when its local browser can reach the core's loopback.
 func (d *Daemon) RequireLocalToken() { d.tokenOnly.Store(true) }
 
 // UsePrivateDashboard lets the OS choose a free loopback port for the app's
@@ -532,7 +532,7 @@ func (d *Daemon) PrivateDashboardAddress() string {
 // address of the listener this daemon's engine holds (on loopback for a
 // listen address on every interface), and its login. addr is "" while no
 // engine listens, so nothing is sent to another program that may hold the
-// configured port. The phone's VPN mode sends its connections there.
+// configured port. A host VPN may route its connections there.
 func (d *Daemon) ProxyEndpoint() (addr, user, password string) {
 	cfg := d.config()
 	engine := d.currentEngine()
@@ -550,7 +550,7 @@ func (d *Daemon) ProxyEndpoint() (addr, user, password string) {
 	return addr, engine.cfg.Proxy.Username, engine.cfg.Proxy.Password
 }
 
-// NetworkChanged takes the phone's network state from Android: up after a
+// NetworkChanged reports a network state change from the host: up after a
 // change (another network, or one back), a connected proxy opens a new
 // upstream session at once; down, the proxy waits for a network
 // (network.wait_for_network). Either way the last connection test no longer
@@ -560,8 +560,8 @@ func (d *Daemon) NetworkChanged(up bool) {
 	d.networkChange(up)
 }
 
-// networkChange acts on a network change, reported by the phone or seen by
-// watchNetwork.
+// networkChange acts on a network change, reported by the host or
+// observed by watchNetwork.
 func (d *Daemon) networkChange(up bool) {
 	change := d.networkChanges.Add(1)
 	d.mu.Lock()
@@ -597,11 +597,10 @@ var (
 	networkNow           = netstate.Current
 )
 
-// watchNetwork notices on a computer what the phone app reports: another
-// network (Wi-Fi to Ethernet, another Wi-Fi, an address renewed), none, or
-// one back, so the proxy reconnects at once instead of finding out
-// connection by connection. The phone reports its own (NetworkChanged), and
-// where the networks cannot be read (macOS) nothing is watched.
+// watchNetwork notices a computer's network change (Wi-Fi to Ethernet,
+// another Wi-Fi, an address renewed), loss of network, or a network coming
+// back, so the proxy reconnects at once instead of finding out connection
+// by connection. Where networks cannot be read, nothing is watched.
 func (d *Daemon) watchNetwork() {
 	last, ok := networkNow()
 	if !ok {
@@ -625,8 +624,8 @@ func (d *Daemon) watchNetwork() {
 }
 
 // networkSettleSteps space the reconnects after a network came back: the
-// report often comes before the new network routes anything (mobile data
-// takes a moment), and a first failure must not leave the old session,
+// report can come before the new network routes anything, and a first
+// failure must not leave the old session,
 // which belongs to the network that is gone, in place. Tests shorten them.
 var networkSettleSteps = []time.Duration{0, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
 
@@ -660,7 +659,7 @@ func (d *Daemon) reconnectOnNewNetwork(engine *proxyEngine, controller *proxy.Co
 // ExitCountry is the country code the traffic leaves from: the selected
 // location's, or for the recommended location (which has no country of
 // its own) the exit's once a test or exit check found it; "" while it is
-// unknown or the proxy is off. The phone's notification shows it.
+// unknown or the proxy is off. The host can display it.
 func (d *Daemon) ExitCountry() string {
 	engine := d.currentEngine()
 	if engine == nil {
