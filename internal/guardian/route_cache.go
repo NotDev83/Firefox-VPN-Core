@@ -13,6 +13,7 @@ import (
 
 	"github.com/armanlife/arman-vpn-client/core/internal/logx"
 	"github.com/armanlife/arman-vpn-client/core/internal/netstate"
+	"github.com/armanlife/arman-vpn-client/core/internal/resolver"
 	"github.com/armanlife/arman-vpn-client/core/internal/securefile"
 )
 
@@ -101,10 +102,15 @@ func (c *tokenRouteCache) save() {
 }
 
 func tokenRouteNetwork() string {
-	if key := netstate.RouteIdentity(); key != "" {
-		return fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
+	key := netstate.RouteIdentity()
+	if key == "" {
+		return ""
 	}
-	return ""
+	network := fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
+	if resolver.UpstreamProxy() != "" {
+		network += " via proxy"
+	}
+	return network
 }
 
 type acceptedTokenRouteKey struct{}
