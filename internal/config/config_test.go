@@ -438,6 +438,9 @@ func TestValidateUpstreamProxy(t *testing.T) {
 		{"name", Network{UpstreamProxy: "proxy.example:1080"}, true},
 		{"ipv6", Network{UpstreamProxy: "[2001:db8::1]:1080"}, true},
 		{"login", Network{UpstreamProxy: "10.0.0.1:1080", UpstreamProxyUsername: "u", UpstreamProxyPassword: "p"}, true},
+		{"HTTP CONNECT", Network{UpstreamProxyType: UpstreamHTTP, UpstreamProxy: "proxy.example:8080"}, true},
+		{"SOCKS5 explicit", Network{UpstreamProxyType: UpstreamSOCKS5, UpstreamProxy: "proxy.example:1080"}, true},
+		{"unknown proxy type", Network{UpstreamProxyType: "socks4", UpstreamProxy: "proxy.example:1080"}, false},
 		// Another machine on this port is another proxy.
 		{"another machine's same port", Network{UpstreamProxy: "10.0.0.1:10810"}, true},
 		{"no port", Network{UpstreamProxy: "127.0.0.1"}, false},
@@ -491,8 +494,16 @@ func TestSettleUpstreamProxy(t *testing.T) {
 		}
 	}
 	got := SettleUpstreamProxy(Network{}, Network{UpstreamProxy: " socks5://127.0.0.1:1080/ ", UpstreamProxyUsername: " u ", UpstreamProxyPassword: " p "})
-	if got.UpstreamProxy != a || got.UpstreamProxyUsername != "u" || got.UpstreamProxyPassword != "p" {
-		t.Errorf("not cleaned: %+v", got)
+	if got.UpstreamProxy != a || got.UpstreamProxyType != UpstreamSOCKS5 || got.UpstreamProxyUsername != "u" || got.UpstreamProxyPassword != "p" {
+		t.Errorf("not cleaned or scheme not detected: %+v", got)
+	}
+	http := SettleUpstreamProxy(Network{}, Network{UpstreamProxy: " http://proxy.example:8080/ "})
+	if http.UpstreamProxy != "proxy.example:8080" || http.UpstreamProxyType != UpstreamHTTP {
+		t.Errorf("HTTP scheme not detected: %+v", http)
+	}
+	auto := SettleUpstreamProxy(Network{}, Network{UpstreamProxy: "proxy.example:1080"})
+	if auto.UpstreamProxyType != "" {
+		t.Errorf("an address without a scheme must stay auto-detected: %+v", auto)
 	}
 }
 
