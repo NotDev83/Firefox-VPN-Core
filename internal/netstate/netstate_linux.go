@@ -10,15 +10,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/armanlife/arman-vpn-client/core/internal/egress"
 )
 
 // connected looks for a default route (IPv4 or IPv6) on an interface
-// other than loopback and the TUN mode's adapter.
+// other than loopback.
 func connected() bool {
-	tun := tunName()
-	v4, err4 := hasDefaultRoute("/proc/net/route", parseRoute4, tun)
-	v6, err6 := hasDefaultRoute("/proc/net/ipv6_route", parseRoute6, tun)
+	v4, err4 := hasDefaultRoute("/proc/net/route", parseRoute4, "")
+	v6, err6 := hasDefaultRoute("/proc/net/ipv6_route", parseRoute6, "")
 	if err4 != nil && err6 != nil {
 		return true
 	}
@@ -28,27 +26,12 @@ func connected() bool {
 // current names the connected networks: the default routes, with their
 // interfaces and gateways.
 func current() (string, bool) {
-	tun := tunName()
-	v4, err4 := defaultRoutes("/proc/net/route", parseRoute4, tun, 0, 2)
-	v6, err6 := defaultRoutes("/proc/net/ipv6_route", parseRoute6, tun, 9, 4)
+	v4, err4 := defaultRoutes("/proc/net/route", parseRoute4, "", 0, 2)
+	v6, err6 := defaultRoutes("/proc/net/ipv6_route", parseRoute6, "", 9, 4)
 	if err4 != nil && err6 != nil {
 		return "", false
 	}
 	return strings.Join(append(v4, v6...), ";"), true
-}
-
-// tunName is the TUN mode's adapter while one runs: it has default routes
-// (IPv6's are listed with the system's) but is no network of its own.
-func tunName() string {
-	index, _, ok := egress.Tun()
-	if !ok {
-		return ""
-	}
-	iface, err := net.InterfaceByIndex(int(index))
-	if err != nil {
-		return ""
-	}
-	return iface.Name
 }
 
 // defaultRoutes lists "interface gateway" for each default route in path.
