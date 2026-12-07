@@ -251,7 +251,7 @@ func (s *Store) Credentials(id string) (*fxa.SavedTokens, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	data, err := os.ReadFile(filepath.Join(s.dir, id, credentialsFileName))
+	data, err := securefile.ReadProtected(filepath.Join(s.dir, id, credentialsFileName))
 	if err != nil {
 		return nil, err
 	}
