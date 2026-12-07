@@ -85,7 +85,7 @@ func (d *Daemon) applyRouting(cfg config.Routing) {
 	var router *routing.Router
 	var problem string
 	if cfg.Enabled {
-		built, err := routing.New(routing.Config{Dir: d.paths.RoutingDir, Direct: cfg.Direct, Block: cfg.Block, Warp: cfg.Warp, ResolveDomains: cfg.ResolveDomains})
+		built, err := routing.New(routing.Config{Dir: d.paths.RoutingDir, Direct: cfg.Direct, Block: cfg.Block, ResolveDomains: cfg.ResolveDomains})
 		if err != nil {
 			problem = err.Error()
 			logx.Warn("routing is on but everything goes through the proxy until its lists load err=%s", problem)
@@ -162,10 +162,9 @@ func tunnelDeadEnd(ip netip.Addr) bool {
 }
 
 // TunnelAllowsUDP reports whether the VPN sends UDP to host:port to the proxy:
-// DNS, which the proxy answers itself; a port the VPN carries (VPNUDPPorts),
-// or any port while WARP carries the connections; or a destination the
-// routing sends directly. An address that is not on the internet (the local
-// network, multicast) never is, nor one that leads nowhere.
+// DNS, which the proxy answers itself; a port the VPN carries (VPNUDPPorts); or
+// a destination the routing sends directly. An address that is not on the
+// internet (the local network, multicast) never is, nor one that leads nowhere.
 func (d *Daemon) TunnelAllowsUDP(host, port string) bool {
 	if port == proxy.DNSPort {
 		return true
@@ -181,11 +180,6 @@ func (d *Daemon) TunnelAllowsUDP(host, port string) bool {
 			if uint16(n) >= r.From && uint16(n) <= r.To {
 				return true
 			}
-		}
-		// While WARP carries the connections, UDP to any port goes through
-		// it (calls); QUIC keeps to tun.quic, as through Mozilla.
-		if proxy.WarpCarriesUDP() && (n != 443 || d.config().Tun.QUIC) {
-			return true
 		}
 	}
 	r := d.currentRouter()
@@ -204,20 +198,6 @@ func (d *Daemon) VPNUDPPorts() []proxy.PortRange {
 		return ports
 	}
 	return slices.DeleteFunc(ports, func(r proxy.PortRange) bool { return r.From == 443 && r.To == 443 })
-}
-
-// TunUDPPorts are the UDP ports the computer's TUN sends to the core: those
-// the VPN carries (VPNUDPPorts), or, while WARP carries the connections,
-// every one but QUIC's (443, unless tun.quic): calls and games on other
-// ports go through WARP (TunnelAllowsUDP decides each packet again).
-func (d *Daemon) TunUDPPorts() []proxy.PortRange {
-	if !proxy.WarpCarriesUDP() {
-		return d.VPNUDPPorts()
-	}
-	if d.config().Tun.QUIC {
-		return []proxy.PortRange{{From: 1, To: 65535}}
-	}
-	return []proxy.PortRange{{From: 1, To: 442}, {From: 444, To: 65535}}
 }
 
 func (d *Daemon) currentRouter() *routing.Router {

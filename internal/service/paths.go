@@ -98,7 +98,6 @@ func LoadConfig(paths DataPaths, forceVerbose bool) (config.Config, error) {
 	if err := configureDNS(cfg.DNS); err != nil {
 		return config.Config{}, fmt.Errorf("invalid dns.servers: %w", err)
 	}
-	warpDir = filepath.Join(paths.Dir, "warp")
 	if err := configureAPIRelay(cfg.Network); err != nil {
 		return config.Config{}, fmt.Errorf("invalid network.api_relay: %w", err)
 	}

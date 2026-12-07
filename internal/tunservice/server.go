@@ -239,7 +239,7 @@ func (s *Server) serveConn(raw net.Conn) {
 			out = s.update(m.Path)
 		case tunapi.TypeUninstall:
 			out = s.uninstall()
-		case tunapi.TypeOpen, tunapi.TypeRoute, tunapi.TypeClose, tunapi.TypePrograms, tunapi.TypeUDPPorts:
+		case tunapi.TypeOpen, tunapi.TypeRoute, tunapi.TypeClose, tunapi.TypePrograms:
 			if !compatible {
 				out = tunapi.Errorf(tunapi.CodeProtocol, "no common protocol")
 				break
@@ -251,8 +251,6 @@ func (s *Server) serveConn(raw net.Conn) {
 				out = s.route(c)
 			case tunapi.TypePrograms:
 				out = s.programs(c, m.Programs)
-			case tunapi.TypeUDPPorts:
-				out = s.udpPorts(c, m.UDPPorts)
 			default:
 				s.closeSession(c)
 				out = tunapi.Message{Type: tunapi.TypeClosed}
@@ -356,17 +354,6 @@ func (s *Server) programs(c *tunapi.Conn, programs []tunapi.Program) tunapi.Mess
 	}
 	sess.setPrograms(programs)
 	return tunapi.Message{Type: tunapi.TypeProgramsSet}
-}
-
-// udpPorts replaces the ports whose UDP goes to the core in c's session.
-func (s *Server) udpPorts(c *tunapi.Conn, ports []tunapi.PortRange) tunapi.Message {
-	sess := s.sessionOf(c)
-	if sess == nil || sess.dev == nil {
-		return tunapi.Errorf(tunapi.CodeBadRequest, "open the TUN session first")
-	}
-	sess.setUDPPorts(ports)
-	logx.Info("TUN: UDP ports through the VPN updated ranges=%d", len(ports))
-	return tunapi.Message{Type: tunapi.TypeUDPPortsSet}
 }
 
 // sessionOf is c's session, or nil.

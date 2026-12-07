@@ -33,8 +33,6 @@ internal/accounts/          Multi-account store and failover policy (no network 
 internal/config/            config.json schema, defaults, validation, portable data folder
 internal/controlplane/      Shared control-plane HTTP client, cookie jar, and headers
 internal/securefile/        Atomic owner-only file writes
-internal/warp/              the WARP engine (Aether, beside the core): runs and supervises it,
-                            reads its log, registers its identity (OPERATOR.md, WARP)
 internal/resolver/          DNS over HTTPS/TLS/plain for the program's own connections
 internal/egress/            binds the core's own sockets outside the TUN adapter while the TUN mode
                             runs (the default route besides the TUN, its DNS servers)

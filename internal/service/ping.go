@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -17,10 +16,6 @@ const (
 	// location is chosen at an engine start.
 	pingReuseAge = 30 * time.Minute
 )
-
-// errPingWarpOnly: through WARP alone no location is used, so none is
-// measured (its pass is a placeholder, and the test would only cross WARP).
-var errPingWarpOnly = errors.New("through WARP alone no location of Mozilla's is used, so none is measured")
 
 // errPingNeedsProxy reports a latency measurement without a running proxy.
 var errPingNeedsProxy = errors.New("start the proxy first: latency is measured through the tunnel with the active account's proxy pass")
@@ -44,9 +39,6 @@ type PingProgress struct {
 // fresh measures every location, as a person asking for it expects; without
 // it a location that was slow lately keeps its last figure (slowPingSkip).
 func (d *Daemon) PingAll(ctx context.Context, codes []string, fresh bool, progress PingProgress) ([]proxy.LocationPing, time.Time, error) {
-	if warpOnly(d.config().Network) {
-		return nil, time.Time{}, errPingWarpOnly
-	}
 	engine := d.currentEngine()
 	if engine == nil {
 		token, err := d.offPass(ctx)
@@ -126,14 +118,8 @@ func (d *Daemon) measureLocations(ctx context.Context, token string, codes []str
 	}
 	targets := proxy.FilterTargets(proxy.PingTargets(countries), codes)
 	now := time.Now()
-	// The skips belong to one way out: another network, or WARP starting
-	// or stopping to carry the connections, tests every location again.
-	way, _ := networkNow()
-	if warpActive.Load() {
-		way += " via WARP"
-	}
-	if way != d.pingSkipNetwork {
-		d.pingSkip, d.pingSkipNetwork = nil, way
+	if network, _ := networkNow(); network != d.pingSkipNetwork {
+		d.pingSkip, d.pingSkipNetwork = nil, network
 	}
 	measure := make([]proxy.Candidate, 0, len(targets))
 	for _, target := range targets {
@@ -168,14 +154,7 @@ func (d *Daemon) measureLocations(ctx context.Context, token string, codes []str
 	}
 	results := pingLocations(ctx, measure, token, progress.Update)
 	now = time.Now()
-	// None answered: the network does not let the measurement through (a
-	// filtered one, before WARP), which says nothing of the locations; they
-	// are all tested again next time.
-	noneAnswered := !slices.ContainsFunc(results, proxy.LocationPing.OK)
 	for _, r := range results {
-		if noneAnswered {
-			break
-		}
 		code := strings.ToUpper(r.Code)
 		if !r.OK() || r.PingMS > slowPingMS {
 			if d.pingSkip == nil {

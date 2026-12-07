@@ -29,7 +29,7 @@ type session struct {
 	// associate opens a UDP association with the core, for the UDP it takes:
 	// udpPorts.
 	associate tun.UDPDialer
-	udpPorts  atomic.Pointer[[]tunapi.PortRange]
+	udpPorts  []tunapi.PortRange
 	// protocol is the protocol version the core speaks.
 	protocol int
 	// trusted pass the DNS filters: the service and the core.
@@ -98,13 +98,13 @@ func newSession(s *Server, owner *tunapi.Conn, client string, protocol int, m tu
 		associate: func(ctx context.Context) (*tun.UDPAssociation, error) {
 			return tun.SOCKS5Associate(ctx, m.Proxy, m.Username, m.Password)
 		},
+		udpPorts: m.UDPPorts,
 		protocol: protocol,
 		trusted:  []string{s.cfg.Self, client},
 		ctx:      ctx,
 		cancel:   cancel,
 	}
 	sess.setPrograms(m.Programs)
-	sess.setUDPPorts(m.UDPPorts)
 	cfg := tunstack.Config{
 		Name:  AdapterName,
 		Inet4: adapterV4,

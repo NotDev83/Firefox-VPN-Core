@@ -123,21 +123,6 @@ func LocalAddress(host string) bool {
 	return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
 }
 
-// warpDial opens a connection through WARP alone while WARP carries the
-// connections (SetWarpDial); nil otherwise, and the rules that send a
-// connection through WARP send it through Mozilla instead.
-var warpDial atomic.Pointer[func(ctx context.Context, network, address string) (net.Conn, error)]
-
-// SetWarpDial sets how a connection goes through WARP alone; nil while
-// WARP does not carry the connections.
-func SetWarpDial(dial func(ctx context.Context, network, address string) (net.Conn, error)) {
-	if dial == nil {
-		warpDial.Store(nil)
-		return
-	}
-	warpDial.Store(&dial)
-}
-
 // decide is where a connection to host goes.
 func (o *RoutedOpener) decide(host string) routing.Action {
 	action := routing.Proxy
@@ -326,19 +311,6 @@ func (o *RoutedOpener) OpenTunnelForClient(authority, clientKey string) (net.Con
 			o.blocked.Add(1)
 			logx.Debug("route blocked target=%s", logx.Target(authority))
 			return nil, ErrBlockedByRule
-		case routing.Warp:
-			// Through WARP alone while it carries the connections;
-			// through Mozilla otherwise, as if no rule had matched.
-			if dial := warpDial.Load(); dial != nil {
-				ctx, cancel := context.WithTimeout(context.Background(), directDialTimeout)
-				defer cancel()
-				conn, err := (*dial)(ctx, "tcp", authority)
-				if err == nil {
-					logx.Debug("route WARP target=%s", logx.Target(authority))
-					return countRouted(conn, &o.meter.up, &o.meter.down, RouteWarp), nil
-				}
-				logx.Debug("route WARP failed; through Mozilla target=%s err=%s", logx.Target(authority), logx.Err(err))
-			}
 		}
 	}
 	if _, push := pushServer(authority); push {

@@ -566,57 +566,6 @@ func TestRoutedOpenerRoutesUDP(t *testing.T) {
 	}
 }
 
-// While WARP carries the connections, UDP to the ports Mozilla does not
-// carry goes through WARP; with WARP alone, all of it does.
-func TestRoutedOpenerSendsUDPThroughWarp(t *testing.T) {
-	upstream := &fakeUDPUpstream{}
-	o := NewRoutedOpener(upstream)
-	t.Cleanup(o.Close)
-	var opened []string
-	SetWarpUDP(func(_ context.Context, authority string) (UDPTunnel, error) {
-		opened = append(opened, authority)
-		return newFakeUDPTunnel(authority), nil
-	}, false)
-	t.Cleanup(func() { SetWarpUDP(nil, false) })
-
-	tunnel, err := o.OpenUDP("149.154.167.51:599", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tunnel.Close()
-	if r, ok := tunnel.(interface{ Route() string }); !ok || r.Route() != RouteWarp {
-		t.Error("the route is not WARP")
-	}
-	// Mozilla's own ports stay with Mozilla.
-	before := upstream.count.Load()
-	if tunnel, err = o.OpenUDP("stun.example:3478", ""); err != nil {
-		t.Fatal(err)
-	}
-	tunnel.Close()
-	if upstream.count.Load() != before+1 || len(opened) != 1 {
-		t.Fatalf("Mozilla asked %d times, WARP %q", upstream.count.Load()-before, opened)
-	}
-
-	// WARP alone: every port.
-	SetWarpUDP(func(_ context.Context, authority string) (UDPTunnel, error) {
-		opened = append(opened, authority)
-		return newFakeUDPTunnel(authority), nil
-	}, true)
-	if tunnel, err = o.OpenUDP("stun.example:3478", ""); err != nil {
-		t.Fatal(err)
-	}
-	tunnel.Close()
-	if len(opened) != 2 || upstream.count.Load() != before+1 {
-		t.Fatalf("WARP %q", opened)
-	}
-
-	// Not through WARP: refused as before.
-	SetWarpUDP(nil, false)
-	if _, err := o.OpenUDP("149.154.167.51:599", ""); !errors.Is(err, ErrUDPPort) {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 // Without UDP upstream (no such opener) a client's UDP is refused.
 func TestRoutedOpenerWithoutUDPUpstream(t *testing.T) {
 	o := NewRoutedOpener(&fakeTunnelOpener{})

@@ -1,16 +1,12 @@
 package service
 
 import (
-	"context"
-	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
 	"github.com/armanlife/arman-vpn-client/core/internal/config"
-	"github.com/armanlife/arman-vpn-client/core/internal/proxy"
 	"github.com/armanlife/arman-vpn-client/core/internal/routing"
 )
 
@@ -166,35 +162,5 @@ func TestTunnelAllowsUDP(t *testing.T) {
 	d.applyRouting(config.Routing{Enabled: true, Direct: []string{"domain:bank.test"}})
 	if !d.TunnelAllowsUDP("www.bank.test", "19302") {
 		t.Fatal("a direct destination may use any port")
-	}
-}
-
-// While WARP carries the connections, UDP to any port on the internet goes
-// (calls); QUIC keeps to tun.quic, and what leads nowhere is still refused.
-func TestTunnelAllowsUDPThroughWarp(t *testing.T) {
-	d := newTestDaemon(t)
-	if d.TunnelAllowsUDP("149.154.167.51", "599") {
-		t.Fatal("a port Mozilla does not carry is allowed without WARP")
-	}
-	proxy.SetWarpUDP(func(context.Context, string) (proxy.UDPTunnel, error) {
-		return nil, errors.New("not opened in this test")
-	}, false)
-	t.Cleanup(func() { proxy.SetWarpUDP(nil, false) })
-	if !d.TunnelAllowsUDP("149.154.167.51", "599") {
-		t.Error("a call's port is refused through WARP")
-	}
-	if d.TunnelAllowsUDP("1.2.3.4", "443") {
-		t.Error("QUIC is allowed without tun.quic")
-	}
-	if d.TunnelAllowsUDP("192.168.1.5", "599") {
-		t.Error("the local network is allowed")
-	}
-	// The computer's TUN takes every port but QUIC's to the core then.
-	if got, want := d.TunUDPPorts(), []proxy.PortRange{{From: 1, To: 442}, {From: 444, To: 65535}}; !slices.Equal(got, want) {
-		t.Errorf("TUN ports through WARP %v, want %v", got, want)
-	}
-	proxy.SetWarpUDP(nil, false)
-	if got, want := d.TunUDPPorts(), d.VPNUDPPorts(); !slices.Equal(got, want) {
-		t.Errorf("TUN ports without WARP %v, want Mozilla's %v", got, want)
 	}
 }

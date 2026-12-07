@@ -35,10 +35,6 @@ func checkedFailure(code string) string {
 	if netstate.ReportedDown() {
 		return proxy.FailureNoNetwork
 	}
-	if warpActive.Load() {
-		// Through WARP: WARP, or its way to Mozilla.
-		return proxy.FailureWarp
-	}
 	if resolver.UpstreamProxy() != "" {
 		return proxy.FailureUpstreamProxy
 	}

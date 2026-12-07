@@ -24,7 +24,6 @@ import (
 	"github.com/armanlife/arman-vpn-client/core/internal/securefile"
 	"github.com/armanlife/arman-vpn-client/core/internal/service"
 	"github.com/armanlife/arman-vpn-client/core/internal/tun"
-	"github.com/armanlife/arman-vpn-client/core/internal/warp"
 )
 
 var (
@@ -33,8 +32,6 @@ var (
 	done    chan struct{}
 	// tunConfigFile is hev-socks5-tunnel's configuration (TunConfig).
 	tunConfigFile string
-	// runDir is the running daemon's data folder.
-	runDir string
 	// stopErr and stoppedAt are why and when the daemon last stopped by
 	// itself (Run returned without Stop).
 	stopErr   error
@@ -70,24 +67,6 @@ const tunMaxSessions = 3000
 // Start runs the daemon with its data in dataDir (created when missing),
 // with the proxy on or off (SetOn). It returns once the daemon is started;
 // Run continues in the background.
-// SetTimeZone sets the core's local time to the phone's: Go on Android does
-// not read the phone's time zone and keeps UTC, so a day (the data usage,
-// the logs) would start at UTC midnight (03:30 in Tehran). name is the IANA
-// zone (Asia/Tehran), found in Android's own time zone data; offsetSeconds,
-// the zone's offset now, stands in when it is not there.
-func SetTimeZone(name string, offsetSeconds int32) {
-	if loc, err := time.LoadLocation(name); err == nil {
-		time.Local = loc
-		return
-	}
-	time.Local = time.FixedZone(name, int(offsetSeconds))
-}
-
-// SetWarpEngine tells the core where the WARP engine is: the app's native
-// library folder's libaether.so. Called before Start; an empty path, or a
-// file that is not there, leaves WARP unavailable.
-func SetWarpEngine(path string) { warp.SetBinary(path) }
-
 func Start(dataDir string, on bool) error {
 	mu.Lock()
 	defer mu.Unlock()
@@ -116,17 +95,10 @@ func Start(dataDir string, on bool) error {
 	if err := neverSleep(paths.Config); err != nil {
 		return err
 	}
-	checkPidfd()
-	crashes := catchCrashes(paths.Dir)
-	previous := startDiagnostics(paths.Dir, paths.LogDir)
 	d, err := service.NewDaemon(paths, false)
 	if err != nil {
-		stopDiagnostics(paths.Dir)
 		return err
 	}
-	logCrashes(crashes)
-	logDiagnostics(previous)
-	runDir = paths.Dir
 	// Each Android user gets its own listener, protected by its local token.
 	d.UsePrivateDashboard()
 	if !on {
@@ -149,7 +121,6 @@ func Start(dataDir string, on bool) error {
 			}
 			stopErr, stoppedAt = err, time.Now()
 			logx.Error("the core stopped err=%s", logx.Err(err))
-			stopDiagnostics(paths.Dir)
 		}
 		mu.Unlock()
 	}()
@@ -168,13 +139,7 @@ func Stop() {
 	}
 	d.Shutdown()
 	<-finished
-	stopDiagnostics(runDir)
 }
-
-// Note writes what the app saw into the core's log ("android: ..."): the
-// device, the memory warnings Android sends, the VPN service's end, so a log
-// shows what happened around a run that ended.
-func Note(message string) { logx.Info("android: %s", message) }
 
 // SetOn turns the proxy on or off; the daemon and its API keep running.
 func SetOn(on bool) {

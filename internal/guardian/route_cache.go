@@ -2,7 +2,9 @@ package guardian
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"sync"
@@ -11,7 +13,6 @@ import (
 
 	"github.com/armanlife/arman-vpn-client/core/internal/logx"
 	"github.com/armanlife/arman-vpn-client/core/internal/netstate"
-	"github.com/armanlife/arman-vpn-client/core/internal/resolver"
 	"github.com/armanlife/arman-vpn-client/core/internal/securefile"
 )
 
@@ -99,21 +100,11 @@ func (c *tokenRouteCache) save() {
 	}
 }
 
-// tokenRouteNetwork names the network the route is remembered for: by its
-// operator when known (netstate.Label; on Android the only stable name, a
-// mobile network's addresses change with each connection), else as the
-// network describes itself (its default routes or addresses); and apart
-// when the connections go through a proxy (WARP's, or the user's), on
-// which other routes answer.
 func tokenRouteNetwork() string {
-	network := netstate.Label()
-	if network == "" {
-		network = netstate.RouteIdentity()
+	if key := netstate.RouteIdentity(); key != "" {
+		return fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
 	}
-	if network != "" && resolver.UpstreamProxy() != "" {
-		network += " via proxy"
-	}
-	return network
+	return ""
 }
 
 type acceptedTokenRouteKey struct{}

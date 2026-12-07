@@ -43,8 +43,6 @@ type repeatedFailures struct {
 	reason string
 	at     time.Time
 	held   int
-	// last is when the last failure came, logged or held.
-	last time.Time
 }
 
 // note records one failure for reason and reports whether to log it now,
@@ -55,7 +53,6 @@ func (r *repeatedFailures) note(reason string) (log bool, held int) {
 	now := time.Now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.last = now
 	if reason == r.reason && now.Sub(r.at) < repeatWindow {
 		r.held++
 		return false, 0
@@ -63,20 +60,6 @@ func (r *repeatedFailures) note(reason string) (log bool, held int) {
 	held, r.held = r.held, 0
 	r.reason, r.at = reason, now
 	return true, held
-}
-
-// settledQuiet is settled once no failure came for quiet: a burst still
-// going, with successes between its failures (clients getting in between
-// refusals at a connection limit), keeps its account, and the window's
-// summary reports it.
-func (r *repeatedFailures) settledQuiet(quiet time.Duration) (reason string, held int) {
-	r.mu.Lock()
-	still := !r.last.IsZero() && time.Since(r.last) < quiet
-	r.mu.Unlock()
-	if still {
-		return "", 0
-	}
-	return r.settled()
 }
 
 // settled reports how many failures were held back and the reason, then

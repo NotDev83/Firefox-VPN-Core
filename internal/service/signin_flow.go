@@ -15,7 +15,6 @@ import (
 	"github.com/armanlife/arman-vpn-client/core/internal/fxa"
 	"github.com/armanlife/arman-vpn-client/core/internal/logx"
 	"github.com/armanlife/arman-vpn-client/core/internal/proxy"
-	"github.com/armanlife/arman-vpn-client/core/internal/resolver"
 )
 
 const (
@@ -171,7 +170,6 @@ const (
 	signInTooManyCodes    = "too_many_codes"        // the sign-in gave up after wrong codes
 	signInTimedOut        = "timed_out"             // nobody answered in time
 	signInNetwork         = "network"               // Mozilla could not be reached
-	signInDNS             = "dns"                   // the DNS servers failed, the system's is not used
 	signInBlocked         = "blocked"               // Fastly's bot check refused the sign-in
 	signInTokenBlocked    = "token_blocked"         // Fastly refused the final direct token exchange
 )
@@ -443,7 +441,7 @@ func (s *signIn) verify(ctx context.Context, email string, resp *fxa.LoginRespon
 		switch {
 		case failure.code == signInBlocked:
 			problem = signInProblem{signInBlocked, "Mozilla's security check blocked code verification. Try again."}
-		case failure.code == signInNetwork, failure.code == signInDNS:
+		case failure.code == signInNetwork:
 			problem = failure
 		case failure.code == signInThrottled:
 			return err
@@ -498,9 +496,6 @@ func signInFailure(err error) signInProblem {
 		return signInProblem{signInBlocked, "Mozilla's security check refused this sign-in from here. Sign in with the browser in the Arman VPN app instead."}
 	case fxa.HTTPStatus(err) == http.StatusTooManyRequests:
 		return signInProblem{signInThrottled, "Too many attempts. Wait a while and try again."}
-	}
-	if errors.Is(err, resolver.ErrServersOnly) {
-		return signInProblem{signInDNS, "DNS did not answer. Turn on the system DNS in Settings, or reset the settings."}
 	}
 	if code := proxy.FailureCode(err); code == proxy.FailureNoNetwork || code == proxy.FailureUnreachable || fxa.HTTPStatus(err) == http.StatusRequestTimeout {
 		return signInProblem{signInNetwork, fxa.Message(err)}

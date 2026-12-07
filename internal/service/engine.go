@@ -13,7 +13,6 @@ import (
 	"github.com/armanlife/arman-vpn-client/core/internal/logx"
 	"github.com/armanlife/arman-vpn-client/core/internal/proxy"
 	"github.com/armanlife/arman-vpn-client/core/internal/serverlist"
-	"github.com/armanlife/arman-vpn-client/core/internal/warp"
 )
 
 // errNoAccounts reports that the service has no enabled account to use.
@@ -218,25 +217,6 @@ func (d *Daemon) connectEngine(ctx context.Context, e *proxyEngine) (*proxy.Cont
 			selected, fromState, standIn = next, false, true
 		}
 	}
-	// Through WARP the recommended location's anycast address leads to the
-	// Fastly site nearest WARP's exit, which can be far from the user (Ghana
-	// once, tested 2026-11-27): a fixed location instead, in the country of
-	// the Cloudflare data center WARP leaves from (Frankfurt: Germany) when
-	// Mozilla has one there, else in Europe.
-	if server == "" && country == "" && warpActive.Load() && !standIn {
-		codes := recommendedFallbackCountries
-		if colo, ok := warp.ColoOf(warp.Default.Info().Colo); ok {
-			codes = append([]string{colo.Country}, codes...)
-		}
-		for _, code := range codes {
-			if servers := proxy.LocationCandidates(countries, code); len(servers) > 0 {
-				logx.Info("WARP: using a fixed location for the recommended one from=%s to=%s country=%s",
-					selected.Addr, servers[0].Addr, code)
-				selected, fromState, standIn = servers[0], false, true
-				break
-			}
-		}
-	}
 	selectionSource := "single_available_location"
 	switch {
 	case standIn:
@@ -272,10 +252,7 @@ func (d *Daemon) connectEngine(ctx context.Context, e *proxyEngine) (*proxy.Cont
 	withPass := upstream
 	withPass.Auth, withPass.Pass = auth, pass
 	controller, err := proxy.NewController(withPass)
-	// With WARP standing by, a failed direct connection goes to WARP rather
-	// than another location's server: a network that blocks one blocks all.
-	if err != nil && ctx.Err() == nil && fallback != nil && !standIn && selected.IsRecommended() &&
-		(!warpWanted(cfg.Network) || warpActive.Load()) {
+	if err != nil && ctx.Err() == nil && fallback != nil && !standIn && selected.IsRecommended() {
 		if next, ok := upstream.Failover.StandInAfterTimeout(fallback(), selected, err); ok {
 			if nextURL, urlErr := proxy.NormalizeURL(next.Addr); urlErr == nil {
 				logx.Info("recommended server timed out on first connect; trying a stand-in from=%s to=%s", selected.Addr, next.Addr)
@@ -570,7 +547,7 @@ func (d *Daemon) firefoxVersion() string {
 // engineTransport is proxy.transport, or "h2" for HTTP/3 through an
 // upstream proxy: a SOCKS5 connection is TCP, and QUIC is not.
 func engineTransport(cfg config.Config) string {
-	if (cfg.Network.UpstreamProxyInUse() != "" || warpActive.Load()) && cfg.Proxy.Transport == "h3" {
+	if cfg.Network.UpstreamProxyInUse() != "" && cfg.Proxy.Transport == "h3" {
 		return "h2"
 	}
 	return cfg.Proxy.Transport

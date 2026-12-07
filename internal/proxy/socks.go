@@ -96,10 +96,6 @@ func (s *SOCKSServer) releaseConnSlot() {
 	<-s.connSlots
 }
 
-// rejectionQuiet is how long without a refusal at the connection limit
-// ends the burst of refusals.
-const rejectionQuiet = 10 * time.Second
-
 func (s *SOCKSServer) handleConn(conn net.Conn) {
 	start := time.Now()
 	clientAddr := logx.Addr(conn.RemoteAddr())
@@ -115,10 +111,8 @@ func (s *SOCKSServer) handleConn(conn net.Conn) {
 		_ = conn.Close()
 		return
 	}
-	// A client getting in once refusals have stopped closes the account for
-	// the burst; at the limit, clients get in between refusals all the time,
-	// and each would start a new warning.
-	if _, held := s.rejections.settledQuiet(rejectionQuiet); held > 0 {
+	// A client getting in again closes the account for the burst.
+	if _, held := s.rejections.settled(); held > 0 {
 		logx.Info("clients are accepted again; %d more were refused at the connection limit", held)
 	}
 	defer s.releaseConnSlot()

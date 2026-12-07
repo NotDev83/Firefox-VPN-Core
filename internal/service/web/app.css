@@ -826,22 +826,6 @@ dialog::backdrop { background: rgba(5, 7, 12, .6); backdrop-filter: blur(3px); }
 }
 .more-menu .menu-panel button:hover { background: var(--surface-3); }
 .more-menu .menu-panel svg { width: 16px; height: 16px; fill: currentColor; }
-/* The WARP engine's last lines, under its card. */
-#warp-log-row { display: block; }
-#warp-log-row summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
-#warp-log {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 260px;
-  overflow: auto;
-  margin: .5rem 0 0;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  font: 12px/1.5 Consolas, Menlo, monospace;
-}
-#warp-test-result:empty { display: none; }
-#warp-missing { color: var(--alert); }
 /* The diagnostic report stays inside the dialog on small screens. */
 #relay-test-dialog { width: min(760px, calc(100vw - 32px)); }
 #relay-test-log {

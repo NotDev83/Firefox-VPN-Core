@@ -15,28 +15,10 @@ import (
 // 2 not connected.
 var reported atomic.Int32
 
-// label names the network by what is known of it beyond this device, its
-// operator (SetLabel), which a mobile network keeps while its local
-// addresses change, and which Android does not let apps read otherwise.
-var label atomic.Pointer[string]
-
-// SetLabel names the network until it changes ("" forgets the name).
-func SetLabel(name string) { label.Store(&name) }
-
-// Label is the network's name set by SetLabel; "" for none.
-func Label() string {
-	if p := label.Load(); p != nil {
-		return *p
-	}
-	return ""
-}
-
 // Report sets the network state from the host, which knows it better: on
 // Android apps may not read the route table, so the app reports what
-// Android's connectivity service says. It forgets the network's Label: a
-// report is a change.
+// Android's connectivity service says.
 func Report(connected bool) {
-	SetLabel("")
 	if connected {
 		reported.Store(1)
 	} else {

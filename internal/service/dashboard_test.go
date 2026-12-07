@@ -273,33 +273,6 @@ func TestDashboardSettingsValidateAndApply(t *testing.T) {
 	}
 }
 
-// A reset saves the connection's defaults and keeps the location.
-func TestDashboardSettingsReset(t *testing.T) {
-	d := newTestDaemon(t)
-	c := newDashboardClient(t, d)
-	settings := decodeBody[settingsView](t, c.do(http.MethodGet, "/api/settings", nil))
-	changed := settings.Config
-	changed.Proxy.Country = "DE"
-	changed.Network.HelloSplit = "record"
-	changed.Network.SharedRelayEnabled = false
-	if rec := c.do(http.MethodPut, "/api/settings", map[string]any{"config": changed}); rec.Code != http.StatusOK {
-		t.Fatalf("saving: %d %s", rec.Code, rec.Body)
-	}
-	if rec := c.do(http.MethodPost, "/api/settings/reset", map[string]any{}); rec.Code != http.StatusOK {
-		t.Fatalf("resetting: %d %s", rec.Code, rec.Body)
-	}
-	saved, _, err := config.Load(d.paths.Config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if saved.Network.HelloSplit != config.Default().Network.HelloSplit || !saved.Network.SharedRelayEnabled {
-		t.Fatalf("not reset: %+v", saved.Network)
-	}
-	if saved.Proxy.Country != "DE" {
-		t.Fatalf("the location went: %q", saved.Proxy.Country)
-	}
-}
-
 func TestDashboardRelaySwitchesSaveIndependently(t *testing.T) {
 	d := newTestDaemon(t)
 	t.Cleanup(func() { guardian.SetRegionRecovery(nil) })

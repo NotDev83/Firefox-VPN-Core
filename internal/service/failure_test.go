@@ -80,8 +80,8 @@ func TestCheckedFailureInsideVPN(t *testing.T) {
 
 // Through the user's own proxy, a failure to reach Mozilla names that proxy.
 func TestFailureThroughTheUpstreamProxy(t *testing.T) {
-	t.Cleanup(func() { _ = resolver.SetUpstreamProxy("socks5", "", "", "") })
-	if err := resolver.SetUpstreamProxy("socks5", "127.0.0.1:1", "", ""); err != nil {
+	t.Cleanup(func() { _ = resolver.SetUpstreamProxy("", "", "") })
+	if err := resolver.SetUpstreamProxy("127.0.0.1:1", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	old := netcheck.Check
@@ -120,7 +120,7 @@ func TestEngineTransportThroughTheUpstreamProxy(t *testing.T) {
 // The status names the proxy while it is on: filling it in turns it on, and the
 // switch turns it off with the address kept.
 func TestStatusNamesTheUpstreamProxyWhileOn(t *testing.T) {
-	t.Cleanup(func() { _ = resolver.SetUpstreamProxy("socks5", "", "", "") })
+	t.Cleanup(func() { _ = resolver.SetUpstreamProxy("", "", "") })
 	d, _ := runLazyDaemon(t)
 	const address = "127.0.0.1:1080"
 	inStatus := func() string {
@@ -157,7 +157,7 @@ func TestStatusNamesTheUpstreamProxyWhileOn(t *testing.T) {
 
 // The switch decides, while the address stays set.
 func TestConfigureAPIRelayUsesTheUpstreamProxyOnlyWhileOn(t *testing.T) {
-	t.Cleanup(func() { _ = resolver.SetUpstreamProxy("socks5", "", "", "") })
+	t.Cleanup(func() { _ = resolver.SetUpstreamProxy("", "", "") })
 	const address = "127.0.0.1:1080"
 	for _, on := range []bool{true, false, true} {
 		n := config.Network{UpstreamProxy: address, UpstreamProxyEnabled: on}

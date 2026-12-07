@@ -2,17 +2,12 @@ package proxy
 
 import (
 	"context"
-	"fmt"
-	"io"
 	"math/rand/v2"
 	"net"
-	"net/http"
 	"net/netip"
 	"sort"
 	"sync"
 	"time"
-
-	"golang.org/x/net/http2"
 
 	"github.com/armanlife/arman-vpn-client/core/internal/logx"
 )
@@ -26,25 +21,19 @@ import (
 // addresses that answered become its spare edges (SetSpareEdges). An
 // address is tried the way a connection to Mozilla is made (the server's
 // name as the TLS name, its certificate checked, the ClientHello as the
-// settings send it), and then asked one HTTP/2 request without a pass
-// (probeData): the proxy refuses it, and that answer shows data goes both
-// ways, which an operator that lets the handshake through and stalls the
-// rest does not let. No pass is sent, so no account is used.
+// settings send it); nothing is sent through it, so no account is used.
 
 const (
 	// edgeScanWorkers addresses are tried at once.
 	edgeScanWorkers = 16
-	// EdgeScanTimeout bounds one address's connection and handshake, and
-	// edgeDataTimeout the request after it.
+	// EdgeScanTimeout bounds one address's connection and handshake.
 	EdgeScanTimeout = 3 * time.Second
-	edgeDataTimeout = 4 * time.Second
 )
 
 // EdgeResult is one address's answer.
 type EdgeResult struct {
 	IP string `json:"ip"`
-	// MS is the time to connect, complete TLS, and get the answer to a
-	// request, when it answered.
+	// MS is the time to connect and complete TLS, when it answered.
 	MS    int64  `json:"ms,omitempty"`
 	Error string `json:"error,omitempty"`
 }
@@ -105,13 +94,8 @@ func ScanEdges(ctx context.Context, server string, candidates []netip.Addr, want
 				conn, _, err := handshakeAt(tryCtx, server, net.JoinHostPort(a.String(), port), host, shake)
 				cancel()
 				if err == nil {
-					dataCtx, cancel := context.WithTimeout(ctx, edgeDataTimeout)
-					err = probeData(dataCtx, conn, host)
-					cancel()
-					_ = conn.Close()
-				}
-				if err == nil {
 					result.MS = max(time.Since(started).Milliseconds(), 1)
+					_ = conn.Close()
 				} else {
 					result.Error = logx.Err(err)
 				}
@@ -142,27 +126,4 @@ func ScanEdges(ctx context.Context, server string, candidates []netip.Addr, want
 	wg.Wait()
 	sort.Slice(answered, func(i, j int) bool { return answered[i].MS < answered[j].MS })
 	return answered
-}
-
-// probeData sends one HTTP/2 request over conn, a TLS connection to host
-// just made, without a pass, and waits for the answer. Its status does not
-// matter (the proxy refuses a request without a pass): an answer is data
-// that went both ways after the handshake.
-func probeData(ctx context.Context, conn net.Conn, host string) error {
-	cc, err := (&http2.Transport{}).NewClientConn(conn)
-	if err != nil {
-		return err
-	}
-	defer cc.Close()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+host+"/", nil)
-	if err != nil {
-		return err
-	}
-	resp, err := cc.RoundTrip(req)
-	if err != nil {
-		return fmt.Errorf("the handshake passed, but no data came back: %w", err)
-	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	_ = resp.Body.Close()
-	return nil
 }

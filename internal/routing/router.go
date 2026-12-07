@@ -24,9 +24,6 @@ const (
 	Proxy  Action = iota // through Mozilla's proxy (no rule matched)
 	Direct               // through the local network
 	Block                // refused
-	// Warp goes through WARP alone, not on to Mozilla, while WARP carries
-	// the connections (Config.Warp); through Mozilla's proxy otherwise.
-	Warp
 )
 
 func (a Action) String() string {
@@ -35,8 +32,6 @@ func (a Action) String() string {
 		return "direct"
 	case Block:
 		return "block"
-	case Warp:
-		return "warp"
 	}
 	return "proxy"
 }
@@ -123,10 +118,6 @@ type Config struct {
 	Dir    string   // folder of geosite.dat and geoip.dat
 	Direct []string // rules for direct connections
 	Block  []string // rules for refused connections; they win over Direct
-	// Warp holds the rules for connections that go through WARP alone
-	// while WARP carries the connections (Action Warp); Direct and Block win
-	// over them.
-	Warp []string
 	// ResolveDomains looks a name up when no domain rule matched, to apply
 	// IP rules to it, with the lookup the caller passes (through Mozilla in
 	// the proxy, so a filtered network's DNS cannot answer with its block
@@ -167,9 +158,9 @@ func (m *matcher) hasIPRules() bool { return len(m.ips) > 0 }
 type Router struct {
 	// Missing names the other geosite files (ext:) that rules name but
 	// that are not in the routing folder yet; their rules are left out.
-	Missing             []string
-	direct, block, warp matcher
-	resolve             bool
+	Missing       []string
+	direct, block matcher
+	resolve       bool
 	// Summary describes what was loaded, for logs and the dashboard.
 	Summary string
 }
@@ -195,8 +186,8 @@ const lookupTimeout = 3 * time.Second
 func New(cfg Config) (*Router, error) {
 	siteTags, ipTags := map[string]bool{}, map[string]bool{}
 	extTags := map[string]map[string]bool{} // file -> tags
-	var parsed [3][]rule
-	for i, list := range [][]string{cfg.Direct, cfg.Block, cfg.Warp} {
+	var parsed [2][]rule
+	for i, list := range [][]string{cfg.Direct, cfg.Block} {
 		for _, text := range list {
 			r, err := parseRule(text)
 			if err != nil {
@@ -293,13 +284,10 @@ func New(cfg Config) (*Router, error) {
 				m.names, m.sets = append(m.names, name), append(m.sets, set)
 			}
 		}
-		switch i {
-		case 0:
+		if i == 0 {
 			r.direct = m
-		case 1:
+		} else {
 			r.block = m
-		default:
-			r.warp = m
 		}
 	}
 	r.Summary = strings.Join(summary, " ")
@@ -325,10 +313,7 @@ func (r *Router) Explain(ctx context.Context, host string, lookup LookupFunc) De
 	if rule := r.direct.matchName(host); rule != "" {
 		return Decision{Action: Direct, Rule: rule}
 	}
-	if rule := r.warp.matchName(host); rule != "" {
-		return Decision{Action: Warp, Rule: rule}
-	}
-	if !r.resolve || lookup == nil || (!r.block.hasIPRules() && !r.direct.hasIPRules() && !r.warp.hasIPRules()) {
+	if !r.resolve || lookup == nil || (!r.block.hasIPRules() && !r.direct.hasIPRules()) {
 		return Decision{Action: Proxy}
 	}
 	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
@@ -348,9 +333,6 @@ func (r *Router) decideAddr(addr netip.Addr) Decision {
 	}
 	if rule := r.direct.matchAddr(addr); rule != "" {
 		return Decision{Action: Direct, Rule: rule}
-	}
-	if rule := r.warp.matchAddr(addr); rule != "" {
-		return Decision{Action: Warp, Rule: rule}
 	}
 	return Decision{Action: Proxy}
 }

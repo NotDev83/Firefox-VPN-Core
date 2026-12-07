@@ -225,9 +225,6 @@ func LastingWakeFailure(err error, now time.Time) bool {
 }
 
 func (c *Controller) RunRenewalLoop() {
-	if c.warpOnly {
-		return // no pass to renew
-	}
 	for {
 		if c.isClosed() {
 			return
@@ -469,13 +466,6 @@ func (c *Controller) rebuildSession(failedSession *managedSession, cause error) 
 // with the current pass while it has more than the renewal lead left,
 // unless cause needs a new pass. It reports whether it fetched a new pass.
 func (c *Controller) replaceSessionLocked(failed *managedSession, cause error) (bool, error) {
-	if c.warpOnly {
-		// No pass to renew, nor a wait: a new session at once.
-		if token, expiresAt, ok := c.redialablePass(failed, time.Now()); ok {
-			return false, c.redialLocked(token, expiresAt)
-		}
-		return false, nil
-	}
 	if c.refreshSession != nil {
 		return rebuildNeedsPass(cause), c.refreshSession()
 	}
@@ -678,9 +668,6 @@ func (c *Controller) adoptPass(pass *guardian.ProxyPassInfo) error {
 // account near its switch point (noteTraffic), so the next account takes
 // over without waiting for the pass renewal, which reads it otherwise.
 func (c *Controller) RunQuotaMonitorLoop() {
-	if c.warpOnly {
-		return // no quota
-	}
 	for {
 		select {
 		case <-c.done:

@@ -10,18 +10,8 @@ import (
 )
 
 // An explicit connect owns its first wake and one retry within connectWindow.
-// A wake can already try more than one endpoint or transport. With WARP
-// allowed it has connectWindowWarp: the direct try (about 25 s), a WARP
-// search on a new network (up to warpReadyWait), and the connection
-// through WARP. Through WARP alone, or always through it, there is no
-// direct way to fall back on, and it has connectWindowWarpOnly. A wake WARP
-// failed (searching, or its tunnel lost) does not count against the retry:
-// WARP keeps at it within the window.
-var (
-	connectWindow         = time.Minute
-	connectWindowWarp     = 3 * time.Minute
-	connectWindowWarpOnly = 10 * time.Minute
-)
+// A wake can already try more than one endpoint or transport.
+var connectWindow = time.Minute
 
 const (
 	connectWakeLimit  = 2
@@ -36,17 +26,9 @@ type connectAttempt struct {
 }
 
 // Connect turns the proxy on for the user of an app, and gives the connect
-// up after connectWindow (connectWindowWarp with WARP allowed) unless it
-// reaches Mozilla.
+// up after connectWindow unless it reaches Mozilla.
 func (d *Daemon) Connect() {
-	window := connectWindow
-	switch n := d.config().Network; {
-	case warpOnly(n), warpAlways(n):
-		window = connectWindowWarpOnly
-	case warpWanted(n):
-		window = connectWindowWarp
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), window)
+	ctx, cancel := context.WithTimeout(context.Background(), connectWindow)
 	attempt := &connectAttempt{ctx: ctx, cancel: cancel}
 	d.mu.Lock()
 	d.endConnectLocked()
@@ -155,9 +137,7 @@ func (d *Daemon) noteConnectFailure(engine *proxyEngine, attempt *connectAttempt
 		d.mu.Unlock()
 		return
 	}
-	if code != proxy.FailureWarp {
-		attempt.failures++
-	}
+	attempt.failures++
 	done := lasting || attempt.failures >= connectWakeLimit
 	d.mu.Unlock()
 	if done {

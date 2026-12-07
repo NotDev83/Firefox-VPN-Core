@@ -53,30 +53,6 @@ var udpPorts = []PortRange{
 	{80, 80}, {443, 443}, {3478, 3478}, {8080, 8080}, {8443, 8443}, {49152, 65534},
 }
 
-// warpUDP opens UDP to an authority through WARP while WARP carries the
-// connections (SetWarpUDP); nil otherwise. warpUDPAll sends all UDP there,
-// when WARP alone is used; otherwise only what Mozilla does not carry.
-var (
-	warpUDP    atomic.Pointer[func(ctx context.Context, authority string) (UDPTunnel, error)]
-	warpUDPAll atomic.Bool
-)
-
-// SetWarpUDP sets how UDP goes through WARP, and whether all of it does
-// (all) or only to the ports Mozilla does not carry; nil while WARP does not
-// carry the connections.
-func SetWarpUDP(open func(ctx context.Context, authority string) (UDPTunnel, error), all bool) {
-	warpUDPAll.Store(all)
-	if open == nil {
-		warpUDP.Store(nil)
-		return
-	}
-	warpUDP.Store(&open)
-}
-
-// WarpCarriesUDP reports whether UDP to any port goes out now: through
-// WARP, while it carries the connections (SetWarpUDP).
-func WarpCarriesUDP() bool { return warpUDP.Load() != nil }
-
 // UDPPorts lists the UDP ports Mozilla's proxy carries.
 func UDPPorts() []PortRange { return append([]PortRange(nil), udpPorts...) }
 
@@ -331,8 +307,7 @@ func (t countedUDPTunnel) WritePacket(p []byte) error {
 
 // OpenUDP routes a client's UDP as OpenTunnelForClient routes its TCP:
 // directly or not at all by the rules; DNS answered here (Mozilla does not
-// carry port 53); otherwise through Mozilla, on the ports it carries, and
-// through WARP while it carries the connections (SetWarpUDP).
+// carry port 53); otherwise through Mozilla, on the ports it carries.
 func (o *RoutedOpener) OpenUDP(authority, clientKey string) (UDPTunnel, error) {
 	if o.closed.Load() {
 		return nil, errUDPEngineStopped
@@ -368,19 +343,6 @@ func (o *RoutedOpener) OpenUDP(authority, clientKey string) (UDPTunnel, error) {
 	o.proxied.Add(1)
 	if port == DNSPort && o.exchange != nil {
 		return countedUDPTunnel{UDPTunnel: newDNSUDPTunnel(o.exchange), up: &o.meter.up, down: &o.meter.down, route: RouteVPN}, nil
-	}
-	// Through WARP while it carries the connections: what Mozilla does not
-	// carry (calls of Telegram, WhatsApp, and the like use other ports), or
-	// everything when WARP alone is used and there is no Mozilla.
-	if open := warpUDP.Load(); open != nil && (warpUDPAll.Load() || !UDPPortAllowed(port)) {
-		ctx, cancel := context.WithTimeout(context.Background(), warpTunnelTimeout)
-		defer cancel()
-		tunnel, err := (*open)(ctx, authority)
-		if err != nil {
-			return nil, &WarpError{err}
-		}
-		logx.Debug("route WARP target=%s udp", logx.Target(authority))
-		return countedUDPTunnel{UDPTunnel: tunnel, up: &o.meter.up, down: &o.meter.down, route: RouteWarp}, nil
 	}
 	if !UDPPortAllowed(port) {
 		return nil, ErrUDPPort

@@ -225,10 +225,6 @@ func (r *Resolver) Lookup(ctx context.Context, host string) (Result, error) {
 	}
 	result, ttl, err := r.race(ctx, host)
 	if err != nil {
-		if !errors.Is(ctx.Err(), context.Canceled) {
-			// A deadline that ran out is the servers not answering too.
-			err = serversOnlyError{err}
-		}
 		return Result{}, err
 	}
 	r.remember(host, result, clampTTL(ttl))
@@ -266,10 +262,6 @@ func (r *Resolver) LookupIPv6(ctx context.Context, host string) (Result, error) 
 	result, ttl, err := r.raceWith(ctx, host, server.lookup6)
 	if err != nil {
 		if !r.fallback {
-			if !errors.Is(ctx.Err(), context.Canceled) {
-				// A deadline that ran out is the servers not answering too.
-				err = serversOnlyError{err}
-			}
 			return Result{}, err
 		}
 		system, sysErr := r.system(ctx, host)
@@ -424,18 +416,6 @@ func (e serverErrors) Error() string {
 }
 
 func (e serverErrors) Unwrap() []error { return e }
-
-// ErrServersOnly matches (errors.Is) a lookup that every configured server
-// failed while the system's DNS is not to be used (dns.fallback_to_system
-// off): the one case a change in the settings can fix.
-var ErrServersOnly = errors.New("the DNS servers did not answer and the system's DNS is not used")
-
-// serversOnlyError marks err as ErrServersOnly; its text stays err's.
-type serversOnlyError struct{ error }
-
-func (e serversOnlyError) Unwrap() error { return e.error }
-
-func (e serversOnlyError) Is(target error) bool { return target == ErrServersOnly }
 
 func clampTTL(ttl time.Duration) time.Duration {
 	if ttl <= 0 {
@@ -714,55 +694,27 @@ func (proxyForward) DialContext(ctx context.Context, network, address string) (n
 }
 
 // SetUpstreamProxy sends the connections of Dial and DialWithin through the
-// proxy at address from now on, with the login if username is set; the
-// proxy resolves the names they ask for. kind is "socks5", "http" (HTTP
-// CONNECT), or "" to find out which it speaks (NewProxyDialer). An empty
-// address connects directly.
-func SetUpstreamProxy(kind, address, username, password string) error {
+// SOCKS5 proxy at address from now on, with the login if username is set; the
+// proxy resolves the names they ask for. An empty address connects directly.
+func SetUpstreamProxy(address, username, password string) error {
 	if address == "" {
 		upstream.Store(nil)
 		return nil
 	}
-	dial, err := NewProxyDialer(kind, address, username, password)
-	if err != nil {
-		return err
-	}
-	upstream.Store(&upstreamProxy{address: address, dial: dial})
-	return nil
-}
-
-// NewProxyDialer dials through the proxy at address, with the login if
-// username is set; the proxy resolves the names. kind is "socks5", "http"
-// (HTTP CONNECT), or "" to find out at the first connection which of the
-// two the proxy speaks, SOCKS5 first (DetectProxy), and again after a
-// connection through it fails. The proxy itself is reached as proxyForward
-// reaches it.
-func NewProxyDialer(kind, address, username, password string) (proxy.ContextDialer, error) {
-	switch kind {
-	case "":
-		return &autoProxy{address: address, username: username, password: password}, nil
-	case "http":
-		return httpConnect{address: address, username: username, password: password}, nil
-	case "socks5":
-		return socks5Dialer(address, username, password)
-	}
-	return nil, fmt.Errorf("unknown proxy kind %q", kind)
-}
-
-func socks5Dialer(address, username, password string) (proxy.ContextDialer, error) {
 	var auth *proxy.Auth
 	if username != "" {
 		auth = &proxy.Auth{User: username, Password: password}
 	}
 	d, err := proxy.SOCKS5("tcp", address, auth, proxyForward{})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	dial, ok := d.(proxy.ContextDialer)
 	if !ok {
-		return nil, errors.New("the SOCKS5 dialer cannot take a context")
+		return errors.New("the SOCKS5 dialer cannot take a context")
 	}
-	return dial, nil
+	upstream.Store(&upstreamProxy{address: address, dial: dial})
+	return nil
 }
 
 // UpstreamProxy is the address of the upstream proxy in use; "" for none.

@@ -142,10 +142,6 @@ func (s *SOCKSServer) openTarget(client net.Conn, target, clientAddr, inbound st
 	// is logged stand for the rest, and every failure is still at Debug.
 	reason := logx.Err(err)
 	host, port, _ := net.SplitHostPort(target)
-	var warpErr *WarpError
-	if errors.As(err, &warpErr) {
-		reason = warpErr.Reason()
-	}
 	refused := portRefused(target, err)
 	if refused {
 		s.Notices.record(NoticePort, port, host)

@@ -211,18 +211,12 @@ func spareEdgesFor(host string) []netip.Addr {
 	if ok {
 		out = append(out, w)
 	}
-	var stalled []netip.Addr
 	for _, a := range list {
-		switch {
-		case ok && a == w:
-		case edgeStalled(host, a):
-			// Its handshake passes and nothing more: last.
-			stalled = append(stalled, a)
-		default:
+		if !ok || a != w {
 			out = append(out, a)
 		}
 	}
-	return append(out, stalled...)
+	return out
 }
 
 // pickIn returns a random address of p, avoiding the first and last of an
@@ -291,61 +285,11 @@ const ownAvoid = 5 * time.Minute
 // ownFailed is when each server's own address last did not answer, by name.
 var ownFailed sync.Map
 
-// stallAvoid is how long an address whose handshake passes but whose
-// sessions carry nothing goes last.
-const stallAvoid = 10 * time.Minute
-
-// stalledEdges holds, by "host|address", when a session there died before
-// carrying anything (StallEdge).
-var stalledEdges sync.Map
-
-// sessionEdge is the address a new session of proxyHost's is on: the spare
-// that answered last, or an invalid one for the server's own address.
-func sessionEdge(proxyHost string) netip.Addr {
-	host, _, err := net.SplitHostPort(proxyHost)
-	if err != nil {
-		return netip.Addr{}
-	}
-	a, _ := workingSpare(host)
-	return a
-}
-
-// stallEdge records that a session of proxyHost's on edge (invalid: the
-// server's own address) died before carrying anything: an operator that
-// lets the handshake through and then stalls the connection. The next
-// redials try the other addresses first: the spares after the own address,
-// the next spare after a spare.
-func stallEdge(proxyHost string, edge netip.Addr) {
-	host, _, err := net.SplitHostPort(proxyHost)
-	if err != nil || !strings.HasSuffix(strings.ToLower(host), spareHostSuffix) || resolver.UpstreamProxy() != "" {
-		return
-	}
-	key := strings.ToLower(host)
-	if !edge.IsValid() {
-		ownFailed.Store(key, time.Now())
-		logx.Info("Mozilla's server takes the handshake at its own address but carries nothing; trying its spare addresses next proxy=%s", proxyHost)
-		return
-	}
-	stalledEdges.Store(key+"|"+edge.String(), time.Now())
-	if w, ok := workingSpare(host); ok && w == edge {
-		workingSpares.Delete(key)
-	}
-	logx.Info("a spare address of Mozilla's server takes the handshake but carries nothing; trying the next one proxy=%s edge=%s", proxyHost, edge)
-}
-
-// edgeStalled reports whether a session on host's address a died before
-// carrying anything within stallAvoid.
-func edgeStalled(host string, a netip.Addr) bool {
-	v, ok := stalledEdges.Load(strings.ToLower(host) + "|" + a.String())
-	return ok && time.Since(v.(time.Time)) < stallAvoid
-}
-
 // ForgetEdgeFailures forgets which own and spare addresses answered: on
 // another network, the own ones may answer again.
 func ForgetEdgeFailures() {
 	ownFailed.Clear()
 	workingSpares.Clear()
-	stalledEdges.Clear()
 }
 
 func ownFailedRecently(host string) bool {

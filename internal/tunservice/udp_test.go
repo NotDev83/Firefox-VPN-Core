@@ -29,7 +29,7 @@ func TestUDPRoutes(t *testing.T) {
 		1003: `C:\Apps\Discord.exe`,
 	})
 	s, core := coreSession(t, tunapi.Program{Name: "game.exe"}, tunapi.Program{Name: "telegram.exe", UDPOnly: true})
-	s.setUDPPorts(testUDPPorts)
+	s.udpPorts = testUDPPorts
 	for _, c := range []struct {
 		name string
 		port uint16
@@ -74,7 +74,7 @@ func TestUDPRoutes(t *testing.T) {
 func TestCarriedUDPNeedsNoLookup(t *testing.T) {
 	lookups := fakeOwners(t, nil)
 	s, _ := coreSession(t)
-	s.setUDPPorts(testUDPPorts)
+	s.udpPorts = testUDPPorts
 	if !s.takeUDP(port(1000), netip.MustParseAddrPort("1.2.3.4:3478")) {
 		t.Fatal("not taken")
 	}
@@ -156,7 +156,7 @@ func vpnSession(t *testing.T) (*session, *coreUDP) {
 	go proxy.ServeSOCKS(ln, server)
 	t.Cleanup(func() { _ = ln.Close() })
 	s, _ := coreSession(t)
-	s.setUDPPorts(testUDPPorts)
+	s.udpPorts = testUDPPorts
 	addr := ln.Addr().String()
 	s.associate = func(ctx context.Context) (*tun.UDPAssociation, error) {
 		return tun.SOCKS5Associate(ctx, addr, "u", "p")
@@ -301,7 +301,7 @@ func TestUDPSurvivesTheCoreGoing(t *testing.T) {
 func TestAFailedAssociationWaits(t *testing.T) {
 	fakeOwners(t, nil)
 	s, _ := coreSession(t)
-	s.setUDPPorts(testUDPPorts)
+	s.udpPorts = testUDPPorts
 	var asked atomic.Int32
 	s.associate = func(context.Context) (*tun.UDPAssociation, error) {
 		asked.Add(1)

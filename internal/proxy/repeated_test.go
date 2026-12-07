@@ -112,10 +112,8 @@ func TestRepeatedFailuresAreSafeInParallel(t *testing.T) {
 
 // A browser whose connections pile up on a stalled session retries in a
 // burst once the limit is reached: hundreds of refusals within a second
-// (users' logs, 2026-11-15). They are counted, not logged one by one. A
-// client getting in while refusals still come does not close the account
-// (at the limit clients get in between refusals); one getting in once they
-// have stopped does.
+// (users' logs, 2026-11-15). They are counted, not logged one by one, and a
+// client getting in again closes the account.
 func TestConnectionLimitRefusalsAreCollapsed(t *testing.T) {
 	s := NewSOCKSServer(nil, time.Second, time.Second, 1)
 	if !s.acquireConnSlot() {
@@ -133,27 +131,12 @@ func TestConnectionLimitRefusalsAreCollapsed(t *testing.T) {
 		t.Fatalf("held %d refusals, want 149 (the first is logged)", held)
 	}
 
-	// The slot taken above is given back; each client returns its own.
 	s.releaseConnSlot()
-	accept := func() {
-		client, server := net.Pipe()
-		client.Close()
-		s.handleConn(server)
-	}
-	accept()
-	s.rejections.mu.Lock()
-	held = s.rejections.held
-	s.rejections.mu.Unlock()
-	if held != 149 {
-		t.Fatalf("a client getting in mid-burst closed the account: held %d", held)
-	}
-
-	s.rejections.mu.Lock()
-	s.rejections.last = time.Now().Add(-2 * rejectionQuiet)
-	s.rejections.mu.Unlock()
-	accept()
+	client, server := net.Pipe()
+	client.Close()
+	s.handleConn(server)
 	if reason, held := s.rejections.settled(); held != 0 || reason != "" {
-		t.Fatalf("a client getting in after the refusals stopped must close the account, still %q %d", reason, held)
+		t.Fatalf("an accepted client must close the account, still %q %d", reason, held)
 	}
 }
 
@@ -201,28 +184,5 @@ func TestClosedByUs(t *testing.T) {
 		if got := closedByUs(c.err); got != c.want {
 			t.Fatalf("%v: %v", c.err, got)
 		}
-	}
-}
-
-// At a connection limit clients get in between refusals: that does not end
-// the burst, so its refusals stay one warning; a quiet spell does.
-func TestRepeatedFailuresSettleOnlyWhenQuiet(t *testing.T) {
-	var r repeatedFailures
-	if log, _ := r.note("connection limit reached"); !log {
-		t.Fatal("the first refusal is not logged")
-	}
-	for range 5 {
-		if _, held := r.settledQuiet(time.Minute); held != 0 {
-			t.Fatal("a client getting in mid-burst closed the account")
-		}
-		if log, _ := r.note("connection limit reached"); log {
-			t.Fatal("a refusal mid-burst was logged again")
-		}
-	}
-	r.mu.Lock()
-	r.last = time.Now().Add(-2 * time.Minute)
-	r.mu.Unlock()
-	if _, held := r.settledQuiet(time.Minute); held != 5 {
-		t.Fatalf("after a quiet spell held = %d, want 5", held)
 	}
 }

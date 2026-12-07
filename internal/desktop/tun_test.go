@@ -24,7 +24,6 @@ type fakeHost struct {
 	log      []string
 	status   service.TunStatus
 	programs []config.TunProgram
-	udpPorts []proxy.PortRange
 	refused  []string
 }
 
@@ -35,19 +34,7 @@ func (h *fakeHost) TunPrograms() []config.TunProgram {
 	defer h.mu.Unlock()
 	return slices.Clone(h.programs)
 }
-func (h *fakeHost) TunUDPPorts() []proxy.PortRange {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.udpPorts == nil {
-		return []proxy.PortRange{{From: 3478, To: 3478}}
-	}
-	return slices.Clone(h.udpPorts)
-}
-func (h *fakeHost) setUDPPorts(p ...proxy.PortRange) {
-	h.mu.Lock()
-	h.udpPorts = p
-	h.mu.Unlock()
-}
+func (h *fakeHost) VPNUDPPorts() []proxy.PortRange { return []proxy.PortRange{{From: 3478, To: 3478}} }
 func (h *fakeHost) setPrograms(p ...config.TunProgram) {
 	h.mu.Lock()
 	h.programs = p
@@ -532,79 +519,5 @@ func TestAnotherCopysTUNMakesItBusy(t *testing.T) {
 	waitState(t, host, service.TunError, service.TunCodeBusy)
 	if got := host.steps(); got != "listen unlisten" {
 		t.Fatalf("steps %q", got)
-	}
-}
-
-// The service gets the UDP ports the core takes with the open, and again
-// when they change while the TUN runs (WARP starts carrying UDP to any
-// port); a service of protocol 3 keeps the ports it opened with.
-func TestTheServiceGetsTheUDPPortsAgainWhenWarpChanges(t *testing.T) {
-	host, svc := setup(t, true)
-	everyPort := []proxy.PortRange{{From: 1, To: 442}, {From: 444, To: 65535}}
-	changed, closed := make(chan []tunapi.PortRange, 1), make(chan struct{})
-	svc.handlers <- func(c *tunapi.Conn) {
-		expect(t, c, tunapi.TypeHello)
-		c.Send(tunapi.Hello("2.0.0"))
-		open := expect(t, c, tunapi.TypeOpen)
-		if want := []tunapi.PortRange{{From: 3478, To: 3478}}; !slices.Equal(open.UDPPorts, want) {
-			t.Errorf("opened with %+v, want %+v", open.UDPPorts, want)
-		}
-		c.Send(tunapi.Message{Type: tunapi.TypeOpened, Interface: &tunapi.Interface{Name: "Arman VPN", Index: 7, LUID: 9}})
-		expect(t, c, tunapi.TypeRoute)
-		c.Send(tunapi.Message{Type: tunapi.TypeRouted})
-		m := expect(t, c, tunapi.TypeUDPPorts)
-		c.Send(tunapi.Message{Type: tunapi.TypeUDPPortsSet})
-		changed <- m.UDPPorts
-		if m, err := c.Receive(); err == nil && m.Type == tunapi.TypeClose {
-			c.Send(tunapi.Message{Type: tunapi.TypeClosed})
-			close(closed)
-		}
-	}
-	host.wanted.Store(true)
-	stop := runSync(t, host, "")
-	defer stop()
-	waitState(t, host, service.TunOn, "")
-	host.setUDPPorts(everyPort...)
-	select {
-	case got := <-changed:
-		if want := tunUDPPorts(everyPort); !slices.Equal(got, want) {
-			t.Errorf("changed to %+v, want %+v", got, want)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the changed UDP ports were not sent")
-	}
-	host.wanted.Store(false)
-	select {
-	case <-closed:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the TUN was not closed")
-	}
-
-	// Protocol 3: a change sends nothing until the close.
-	host.setUDPPorts()
-	old := make(chan string, 1)
-	svc.handlers <- func(c *tunapi.Conn) {
-		expect(t, c, tunapi.TypeHello)
-		c.Send(tunapi.Message{Type: tunapi.TypeHello, Protocol: 3, MinProtocol: 1, Version: "2.0.0"})
-		expect(t, c, tunapi.TypeOpen)
-		c.Send(tunapi.Message{Type: tunapi.TypeOpened, Interface: &tunapi.Interface{Name: "Arman VPN", Index: 7, LUID: 9}})
-		expect(t, c, tunapi.TypeRoute)
-		c.Send(tunapi.Message{Type: tunapi.TypeRouted})
-		m, _ := c.Receive()
-		old <- m.Type
-		c.Send(tunapi.Message{Type: tunapi.TypeClosed})
-	}
-	host.wanted.Store(true)
-	waitState(t, host, service.TunOn, "")
-	host.setUDPPorts(everyPort...)
-	time.Sleep(100 * time.Millisecond)
-	host.wanted.Store(false)
-	select {
-	case got := <-old:
-		if got != tunapi.TypeClose {
-			t.Errorf("a service of protocol 3 got %q before the close", got)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the TUN was not closed")
 	}
 }

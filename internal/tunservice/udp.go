@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 	"net/netip"
-	"slices"
 	"sync"
 	"time"
 
@@ -292,24 +291,12 @@ func (s *session) carriesUDP(dst netip.AddrPort) bool {
 	if isFilterAddress(addr) || !(tun.IsFake(addr) || (addr.IsGlobalUnicast() && !addr.IsPrivate())) {
 		return false
 	}
-	ports := s.udpPorts.Load()
-	if ports == nil {
-		return false
-	}
-	for _, r := range *ports {
+	for _, r := range s.udpPorts {
 		if dst.Port() >= r.From && dst.Port() <= r.To {
 			return true
 		}
 	}
 	return false
-}
-
-// setUDPPorts replaces the ports whose UDP goes to the core: at open, and
-// while the TUN runs (udp_ports), when WARP starts or stops carrying UDP to
-// any port. A flow decides per packet, so the next packet follows them.
-func (s *session) setUDPPorts(ports []tunapi.PortRange) {
-	ports = slices.Clone(ports)
-	s.udpPorts.Store(&ports)
 }
 
 // udpRoute decides on a packet from an app's port to dst. A program whose

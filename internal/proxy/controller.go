@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/armanlife/arman-vpn-client/core/internal/guardian"
 	"github.com/armanlife/arman-vpn-client/core/internal/logx"
-	"github.com/armanlife/arman-vpn-client/core/internal/resolver"
 )
 
 const maxOpenTunnelRebuildRetries = 3
@@ -28,14 +26,8 @@ type managedSession struct {
 	// afterRefusal: the pass was fetched because Mozilla refused the one
 	// before (refusedAgain); a renewed pass clears it.
 	afterRefusal bool
-	// server is the address of the proxy server the session is on, and
-	// edge the spare address it was dialed at (invalid: the server's own).
+	// server is the address of the proxy server the session is on.
 	server string
-	edge   netip.Addr
-	// tried is set once a tunnel was asked of the session, and opened once
-	// one opened: tried and never opened, its address may carry the
-	// handshake and nothing more (stallEdge).
-	tried, opened atomic.Bool
 	// reported is set once a tunnel's failure on the session was logged.
 	reported bool
 }
@@ -49,9 +41,6 @@ type ControllerConfig struct {
 	// Transports are the transports to try, the first first
 	// (TransportOrder); empty is HTTP/2 then HTTP/1.1.
 	Transports []string
-	// WarpOnly opens every tunnel through WARP alone, not Mozilla
-	// (warp_session.go); Pass is then only a placeholder.
-	WarpOnly   bool
 	Sessions   int
 	StatusFile string
 	Accounts   *AccountPool // optional; multi-account mode with threshold failover
@@ -132,8 +121,6 @@ type Controller struct {
 
 	// transports is the transport in use and the ones to try after it.
 	transports *transportState
-	// warpOnly: tunnels go through WARP alone, with no pass to renew.
-	warpOnly bool
 
 	closeOnce sync.Once
 	closeErr  error
@@ -155,9 +142,6 @@ func NewController(cfg ControllerConfig) (*Controller, error) {
 	noteRecommended(cfg.ProxyURL, cfg.Server.IsRecommended())
 	transports := newTransportState(cfg.Transports)
 	baseFactory := func(target *url.URL, token string) (proxySession, error) {
-		if cfg.WarpOnly {
-			return warpSession{}, nil
-		}
 		switch transports.current() {
 		case TransportH3:
 			return newH3ProxySession(target, token, cfg.Timeout)
@@ -214,7 +198,6 @@ func NewController(cfg ControllerConfig) (*Controller, error) {
 		location:       cfg.Location,
 		failover:       cfg.Failover,
 		transports:     transports,
-		warpOnly:       cfg.WarpOnly,
 		fallback:       cfg.Fallback,
 		quotaCheckNow:  make(chan struct{}, 1),
 		done:           make(chan struct{}),
@@ -225,7 +208,6 @@ func NewController(cfg ControllerConfig) (*Controller, error) {
 			expiresAt: cfg.Pass.ExpiresAt(),
 			accepting: true,
 			server:    server.Addr,
-			edge:      sessionEdge(server.Addr),
 		},
 	}
 	controller.sessionFactory = func(token string) (proxySession, error) {
@@ -273,14 +255,12 @@ func (c *Controller) openTunnel(authority, clientKey string) (net.Conn, error) {
 			release()
 		} else {
 			var conn net.Conn
-			ms.tried.Store(true)
 			if affinitySession, ok := session.(clientAffinityTunnelOpener); ok {
 				conn, err = affinitySession.OpenTunnelForClient(authority, clientKey)
 			} else {
 				conn, err = session.OpenTunnel(authority)
 			}
 			if err == nil {
-				ms.opened.Store(true)
 				c.redialBackoff.opened()
 				c.passBackoff.opened()
 				c.failover.Worked(ms.server)
@@ -291,10 +271,7 @@ func (c *Controller) openTunnel(authority, clientKey string) (net.Conn, error) {
 					traffic: c.noteTraffic,
 				}, nil
 			}
-			// Through WARP alone there is no session to rebuild: one
-			// destination WARP refused fails alone, and WARP brings itself
-			// back up.
-			if !shouldRebuildProxySession(err) || c.warpOnly {
+			if !shouldRebuildProxySession(err) {
 				release()
 				return nil, err
 			}
@@ -325,28 +302,11 @@ func (c *Controller) openTunnel(authority, clientKey string) (net.Conn, error) {
 		} else {
 			logx.Debug("upstream tunnel open failed; rebuilding proxy session attempt=%d max=%d err=%s", attempt+1, maxOpenTunnelRebuildRetries, logx.Err(lastErr))
 		}
-		c.noteDeadPath(failedSession, cause)
 		if err := c.rebuildSession(failedSession, cause); err != nil {
 			lastErr = fmt.Errorf("rebuilding upstream proxy session: %w", err)
 		}
 	}
 	return nil, lastErr
-}
-
-// noteDeadPath tells the spare addresses (stallEdge) about a session that
-// failed before any tunnel opened on it and without an answer of the
-// proxy's (a timeout, a reset, an unanswered keepalive): its address lets
-// the handshake through and stalls what follows, so the redial goes to
-// another. A refusal (an HTTP status) is an answer: the path works.
-func (c *Controller) noteDeadPath(ms *managedSession, cause error) {
-	if ms == nil || !ms.tried.Load() || ms.opened.Load() || c.warpOnly || cause == nil {
-		return
-	}
-	var answered *proxyConnectHTTPError
-	if errors.As(cause, &answered) || errors.Is(cause, ErrNoUsableSession) || closedByUs(cause) {
-		return
-	}
-	stallEdge(ms.server, ms.edge)
 }
 
 // firstToReport reports whether the caller is the first to report ms's
@@ -448,7 +408,6 @@ func (c *Controller) swapSession(newSession proxySession, rawToken string, expir
 		expiresAt: expiresAt,
 		accepting: true,
 		server:    c.server.Addr,
-		edge:      sessionEdge(c.server.Addr),
 	}
 	if old != nil {
 		old.accepting = false
@@ -580,19 +539,6 @@ func (c *Controller) failOver(from Candidate, err error) bool {
 	return true
 }
 
-// anycastThroughProxy reports whether addr is the recommended location's
-// anycast server while a proxy (WARP's, or the user's) carries the
-// connections: it then leads to the Fastly site nearest the proxy's egress,
-// which can be far from the user (Ghana through WARP), so a stand-in in
-// Europe is kept instead of returning to it.
-func anycastThroughProxy(addr string) bool {
-	if resolver.UpstreamProxy() == "" {
-		return false
-	}
-	host, _, err := net.SplitHostPort(addr)
-	return err == nil && isRecommendedHost(host)
-}
-
 // returnToLocation moves the controller back to its location's server
 // once that is no longer avoided, when the failover took it to a stand-in
 // (Fallback). It reports whether it moved. renewMu is held.
@@ -605,7 +551,7 @@ func (c *Controller) returnToLocation() bool {
 		return false
 	}
 	back, ok := pickInFirstCity(c.location, func(cand Candidate) bool { return !c.failover.Avoided(cand.Addr) })
-	if !ok || anycastThroughProxy(back.Addr) {
+	if !ok {
 		return false
 	}
 	target, err := NormalizeURL(back.Addr)

@@ -24,7 +24,7 @@ func TestFlagsBuiltInDownloadedAndKept(t *testing.T) {
 			return nil, errors.New("offline")
 		}
 		switch {
-		case strings.HasSuffix(r.URL.Path, "/hk.svg") && r.URL.Host == "cdn.jsdelivr.net":
+		case strings.HasSuffix(r.URL.Path, "/ir.svg") && r.URL.Host == "cdn.jsdelivr.net":
 			return coreResponse(r, http.StatusOK, svg, nil), nil
 		case strings.HasSuffix(r.URL.Path, "/xk.svg"):
 			return coreResponse(r, http.StatusOK, "<html>blocked</html>", nil), nil
@@ -42,16 +42,16 @@ func TestFlagsBuiltInDownloadedAndKept(t *testing.T) {
 	}
 
 	// Missing: downloaded once and kept.
-	rec := client.do(http.MethodGet, "/flags/hk.svg", nil)
+	rec := client.do(http.MethodGet, "/flags/ir.svg", nil)
 	if rec.Code != http.StatusOK || rec.Body.String() != svg || rec.Header().Get("Content-Type") != "image/svg+xml" {
 		t.Fatalf("downloaded flag: %d %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
-	if data, err := os.ReadFile(filepath.Join(d.paths.Dir, "flags", "hk.svg")); err != nil || string(data) != svg {
+	if data, err := os.ReadFile(filepath.Join(d.paths.Dir, "flags", "ir.svg")); err != nil || string(data) != svg {
 		t.Fatalf("the flag is kept: %v", err)
 	}
 	online = false
 	before := requests.Load()
-	if rec := client.do(http.MethodGet, "/flags/hk.svg", nil); rec.Code != http.StatusOK || requests.Load() != before {
+	if rec := client.do(http.MethodGet, "/flags/ir.svg", nil); rec.Code != http.StatusOK || requests.Load() != before {
 		t.Fatalf("a kept flag is served without the network: %d", rec.Code)
 	}
 
