@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -160,30 +159,9 @@ type Daemon struct {
 	// SystemProxySupported: the process hosting this daemon sets the
 	// system proxy (the Linux desktop app; Windows always can).
 	SystemProxySupported bool
-	// TunSupported: the process hosting this daemon runs the TUN mode
-	// (system_proxy.mode "tun"; the desktop app's core on Windows).
-	TunSupported bool
-	// TunInstalled reports whether the TUN service is installed, for the
-	// status.
-	TunInstalled func() bool
-	// RunningPrograms lists the programs running on this computer, for
-	// the TUN settings' choice of programs that skip the VPN
-	// (GET /api/tun/programs); nil where there is none to make (only the
-	// desktop app's core on Windows and Linux lists them).
-	RunningPrograms func() ([]RunningProgram, error)
 	// Updater installs new versions of the desktop app (update.go); nil
 	// when this copy does not update itself (update.Supported).
 	Updater *update.Manager
-	// tun is the TUN mode's listener and state (tun.go).
-	tun struct {
-		mu             sync.Mutex
-		listener       net.Listener
-		status         *TunStatus
-		user, password string
-		// refusedUDP is the last program whose UDP the running TUN refused,
-		// and refusedUDPPath its executable.
-		refusedUDP, refusedUDPPath string
-	}
 	// folderRequests counts requests to open the data folder; the tray
 	// opens it when the count in the status rises.
 	folderRequests atomic.Uint64
@@ -346,7 +324,6 @@ func (d *Daemon) Run() error {
 	go d.watchNetwork()
 	go d.recordUsage()
 	d.superviseEngine()
-	d.CloseTunListener()
 	d.signInProxy.close()
 	if d.dashboard != nil {
 		d.dashboard.close()
@@ -626,9 +603,6 @@ var (
 // connection by connection. The phone reports its own (NetworkChanged), and
 // where the networks cannot be read (macOS) nothing is watched.
 func (d *Daemon) watchNetwork() {
-	if runtime.GOOS == "android" {
-		return
-	}
 	last, ok := networkNow()
 	if !ok {
 		return
@@ -1029,7 +1003,6 @@ func (d *Daemon) updateSettings(next config.Config, newPassword *string) (settin
 	if !d.privateDashboard && dashboardExposedWithoutLogin(next) {
 		return settingsChange{}, errors.New("set a dashboard username and password before opening the dashboard to other devices")
 	}
-	next.Tun.Programs = config.CleanTunPrograms(next.Tun.Programs)
 	next.Network = config.SettleUpstreamProxy(prev.Network, next.Network)
 	// Another region: its preset rules replace the old region's in the
 	// Direct list; the user's own rules stay.

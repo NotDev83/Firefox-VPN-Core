@@ -1,10 +1,8 @@
 package config
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -132,7 +130,6 @@ func TestLoadRejectsInvalidConfig(t *testing.T) {
 		"country and server":     `{"proxy":{"country":"US","server":"us.example:443"}}`,
 		"bad transport":          `{"proxy":{"transport":"h4"}}`,
 		"bad ip version":         `{"proxy":{"ip_version":"ipv5"}}`,
-		"mtu too small":          `{"tun":{"mtu":576}}`,
 		"threshold too high":     `{"accounts":{"switch_threshold_percent":120}}`,
 		"duration as number":     `{"proxy":{"idle_sleep":20}}`,
 		"duplicate account":      `{"accounts":{"order":[{"id":"a","enabled":true},{"id":"a","enabled":true}]}}`,
@@ -235,80 +232,50 @@ func TestLoadIgnoresAllowLocked(t *testing.T) {
 	}
 }
 
-// The connection modes are set, clear (the default: proxy only), and tun;
-// anything else is refused with the accepted values.
+// The core now supports only system proxy set/clear; NotDev owns its TUN.
 func TestSystemProxyModes(t *testing.T) {
 	cfg := Default()
 	if cfg.SystemProxy.Mode != SystemProxyClear {
 		t.Fatalf("default system proxy mode %q", cfg.SystemProxy.Mode)
 	}
-	for _, mode := range []string{SystemProxySet, SystemProxyClear, SystemProxyTun} {
+	for _, mode := range []string{SystemProxySet, SystemProxyClear} {
 		cfg.SystemProxy.Mode = mode
 		if err := cfg.Validate(); err != nil {
 			t.Errorf("mode %q: %v", mode, err)
 		}
 	}
-	for _, mode := range []string{"pac", "unchanged", "", "Set"} {
+	for _, mode := range []string{"pac", "unchanged", "", "Set", "tun"} {
 		cfg.SystemProxy.Mode = mode
 		err := cfg.Validate()
-		if err == nil || !strings.Contains(err.Error(), "system_proxy.mode") || !strings.Contains(err.Error(), `"set", "clear", or "tun"`) {
+		if err == nil || !strings.Contains(err.Error(), "system_proxy.mode") || !strings.Contains(err.Error(), `"set" or "clear"`) {
 			t.Errorf("mode %q must be refused naming the accepted values: %v", mode, err)
 		}
 	}
 }
 
-// The programs that skip the VPN start empty; a file's are kept by their
-// file name, once each, and a path in one is refused.
-func TestTunProgramsAreFileNames(t *testing.T) {
-	if p := Default().Tun.Programs; p == nil || len(p) != 0 {
-		t.Fatalf("default tun.programs %#v", p)
-	}
-	got := CleanTunPrograms([]TunProgram{
-		{Name: ` C:\Games\Steam\steam.exe `},
-		{Name: "STEAM.EXE", UDPOnly: true},
-		{Name: "/usr/bin/telegram-desktop", UDPOnly: true},
-		{Name: "  "},
-	})
-	want := []TunProgram{{Name: "steam.exe", Path: `C:\Games\Steam\steam.exe`}, {Name: "telegram-desktop", UDPOnly: true, Path: "/usr/bin/telegram-desktop"}}
-	if !slices.Equal(got, want) {
-		t.Fatalf("cleaned %+v, want %+v", got, want)
-	}
-	if got := CleanTunPrograms(nil); got == nil || len(got) != 0 {
-		t.Fatalf("cleaned nil to %#v", got)
-	}
-
-	path := filepath.Join(t.TempDir(), "config.json")
-	if err := os.WriteFile(path, []byte(`{"tun":{"programs":[{"name":"D:\\Apps\\Discord.exe","udp_only":true},{"name":"discord.exe"}]}}`), 0o600); err != nil {
+func TestLegacyTunModeMigratesToClear(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	raw := `{"system_proxy":{"mode":"tun"},"tun":{"mtu":1500,"programs":[]}}`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg, _, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []TunProgram{{Name: "Discord.exe", UDPOnly: true, Path: `D:\Apps\Discord.exe`}}; !slices.Equal(cfg.Tun.Programs, want) {
-		t.Fatalf("loaded %+v, want %+v", cfg.Tun.Programs, want)
+	if cfg.SystemProxy.Mode != SystemProxyClear {
+		t.Fatalf("legacy TUN mode was not migrated: %q", cfg.SystemProxy.Mode)
 	}
-	// A pattern with * or ? is a name too.
-	cfg.Tun.Programs = []TunProgram{{Name: "steam*", UDPOnly: true}, {Name: "tele?ram.exe"}}
-	if err := cfg.Validate(); err != nil {
-		t.Errorf("patterns: %v", err)
+	data, err := securefile.ReadProtected(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, bad := range []TunProgram{{Name: `a\b.exe`}, {Name: ""}, {Name: strings.Repeat("x", 256)}} {
-		cfg.Tun.Programs = []TunProgram{bad}
-		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "tun.programs") {
-			t.Errorf("%q: %v", bad.Name, err)
-		}
-	}
-	cfg.Tun.Programs = make([]TunProgram, MaxTunPrograms+1)
-	for i := range cfg.Tun.Programs {
-		cfg.Tun.Programs[i].Name = fmt.Sprintf("p%d.exe", i)
-	}
-	if err := cfg.Validate(); err == nil {
-		t.Error("more programs than allowed were taken")
+	if strings.Contains(string(data), `"tun"`) {
+		t.Fatalf("legacy TUN settings were not removed: %s", data)
 	}
 }
 
-// Routing defaults to the Iran region with its preset rules in the Direct
+// Routing defaults to the Iran region// Routing defaults to the Iran region with its preset rules in the Direct
 // list and the Chocolate4U lists; an explicit empty region means none.
 func TestRoutingRegionDefaultsAndValues(t *testing.T) {
 	cfg := Default()

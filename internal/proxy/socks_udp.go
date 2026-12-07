@@ -52,7 +52,6 @@ type udpAssociation struct {
 	client     netip.Addr
 	clientAddr string
 	clientKey  string
-	inbound    string
 
 	mu     sync.Mutex
 	peer   netip.AddrPort
@@ -90,7 +89,6 @@ func (s *SOCKSServer) serveUDPAssociate(client io.Reader, conn net.Conn, clientA
 		client:     remote,
 		clientAddr: clientAddr,
 		clientKey:  clientAffinityKey(conn.RemoteAddr()),
-		inbound:    s.inbound("socks5"),
 		flows:      map[string]*udpFlow{},
 	}
 	defer a.close()
@@ -262,19 +260,7 @@ func (f *udpFlow) send(p []byte) {
 // open opens the tunnel, sends what waited, and reads the replies.
 func (f *udpFlow) open() {
 	a := f.a
-	if allow := a.s.AllowUDP; allow != nil {
-		if host, port, err := net.SplitHostPort(f.target); err != nil || !allow(host, port) {
-			f.mu.Lock()
-			f.opening = false
-			f.pending = nil
-			f.waitUntil = time.Now().Add(udpRefusedWait)
-			f.mu.Unlock()
-			a.s.Conns.refusedUDP(a.inbound, a.clientAddr, f.target, RoutePort)
-			logx.Debug("UDP refused at once: the VPN does not carry it client=%s target=%s", a.clientAddr, logx.Target(f.target))
-			return
-		}
-	}
-	tracked := a.s.Conns.beginUDP(a.inbound, a.clientAddr, f.target)
+	tracked := a.s.Conns.beginUDP("socks5", a.clientAddr, f.target)
 	tunnel, err := a.opener.OpenUDP(f.target, a.clientKey)
 	f.mu.Lock()
 	f.opening = false

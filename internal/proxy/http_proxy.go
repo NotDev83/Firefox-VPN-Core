@@ -61,7 +61,7 @@ func (s *SOCKSServer) serveHTTP(client *bufferedConn, clientAddr string, start t
 
 	if req.Method == http.MethodConnect {
 		target := withDefaultPort(req.Host, "443")
-		upstream, err := s.openTarget(client, target, clientAddr, s.inbound("http"))
+		upstream, err := s.openTarget(client, target, clientAddr, "http")
 		if err != nil {
 			writeHTTPError(client, httpStatusFor(err), httpErrorText(target, err), "")
 			return
@@ -80,7 +80,7 @@ func (s *SOCKSServer) serveHTTP(client *bufferedConn, clientAddr string, start t
 		return
 	}
 	target := withDefaultPort(req.URL.Host, "80")
-	upstream, err := s.openTarget(client, target, clientAddr, s.inbound("http"))
+	upstream, err := s.openTarget(client, target, clientAddr, "http")
 	if err != nil {
 		writeHTTPError(client, httpStatusFor(err), httpErrorText(target, err), "")
 		return

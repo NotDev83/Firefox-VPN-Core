@@ -45,8 +45,6 @@ type proxyEngine struct {
 	// for destinations the routing rules send there.
 	routed   *proxy.RoutedOpener
 	listener net.Listener
-	// tunSOCKS serves the TUN listener's connections (tun.go).
-	tunSOCKS  *proxy.SOCKSServer
 	transport string
 	// lastController is the last controller the engine ran, kept after it
 	// sleeps: its transport, which may differ from proxy.transport when
@@ -116,13 +114,6 @@ func (d *Daemon) startEngine() (*proxyEngine, error) {
 		logx.Warn("the SOCKS5 proxy is reachable from other devices without a password; set proxy.username and proxy.password listen=%s", cfg.Proxy.Listen)
 	}
 	go proxy.ServeSOCKS(ln, socks)
-	tunUser, tunPassword := d.tunCredentials()
-	tunSOCKS := proxy.NewSOCKSServer(routed, config.HandshakeTimeout, config.IdleTimeout, tunMaxConnections)
-	tunSOCKS.Auth = proxy.SOCKSCredentials(tunUser, tunPassword)
-	tunSOCKS.Notices = d.notices
-	tunSOCKS.Conns, tunSOCKS.Inbound, tunSOCKS.Transport = d.conns, "tun", engine.currentTransport
-	tunSOCKS.Allow, tunSOCKS.AllowUDP = d.TunnelAllows, d.TunnelAllowsUDP
-	engine.tunSOCKS = tunSOCKS
 	if err := proxy.WriteIdleStatus(engine.statusFile, proxy.StatusSleeping); err != nil {
 		logx.Warn("writing status file failed path=%s err=%s", engine.statusFile, logx.Err(err))
 	}

@@ -38,18 +38,9 @@ type SOCKSServer struct {
 	// Notices, when set, collects requests refused because of a limit, for
 	// the dashboard.
 	Notices *Notices
-	// Allow, when set, refuses at once a target (host, port) it rejects,
-	// without trying it: the TUN mode's rule for the ports Mozilla's proxy
-	// does not carry.
-	Allow func(host, port string) bool
-	// AllowUDP, when set, does the same for UDP: a destination it rejects gets
-	// no tunnel, and its packets are dropped.
-	AllowUDP func(host, port string) bool
-	// Conns, when set, lists the connections (the dashboard's Connections),
-	// as Inbound: "tun", or by the client's protocol (socks5, http) when
-	// empty. Transport tells h2 or h3 for a connection through Mozilla.
+	// Conns, when set, lists the connections (the dashboard's Connections).
+	// Transport tells h2 or h3 for a connection through Mozilla.
 	Conns            *Connections
-	Inbound          string
 	Transport        func() string
 	upstream         tunnelOpener
 	handshakeTimeout time.Duration
@@ -164,16 +155,7 @@ func (s *SOCKSServer) handleConn(conn net.Conn) {
 		_ = conn.SetDeadline(time.Time{})
 	}
 	logx.Debug("SOCKS5 CONNECT requested client=%s target=%s", clientAddr, logx.Target(target))
-	if s.Allow != nil {
-		if host, port, err := net.SplitHostPort(target); err != nil || !s.Allow(host, port) {
-			logx.Debug("SOCKS5 CONNECT refused at once: the VPN does not carry it client=%s target=%s", clientAddr, logx.Target(target))
-			s.Conns.refused(s.inbound("socks5"), clientAddr, target, RoutePort)
-			_ = writeSOCKSReply(conn, socksReplyNotAllow, nil)
-			return
-		}
-	}
-
-	upstreamConn, err := s.openTarget(conn, target, clientAddr, s.inbound("socks5"))
+	upstreamConn, err := s.openTarget(conn, target, clientAddr, "socks5")
 	if err != nil {
 		reply := mapUpstreamError(err)
 		if portRefused(target, err) {
@@ -193,15 +175,6 @@ func (s *SOCKSServer) handleConn(conn net.Conn) {
 
 	proxyBidirectional(client, upstreamConn, s.idleTimeout)
 	logx.Debug("client disconnected client=%s target=%s duration=%s", clientAddr, logx.Target(target), time.Since(start).Round(time.Millisecond))
-}
-
-// inbound is how a client came, for the list of connections: the server's
-// Inbound, else protocol.
-func (s *SOCKSServer) inbound(protocol string) string {
-	if s.Inbound != "" {
-		return s.Inbound
-	}
-	return protocol
 }
 
 func clientAffinityKey(addr net.Addr) string {

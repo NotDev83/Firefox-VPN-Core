@@ -147,19 +147,9 @@ func RunApp(paths service.DataPaths, verbose bool) error {
 	// The app starts with the proxy off, and so without the system proxy:
 	// it connects when the user presses the button (POST /api/power).
 	d.Off()
-	bundledTun, tunOK := tunAvailable()
-	d.TunSupported = tunOK
-	d.TunInstalled = func() bool {
-		installed, _ := tunInstalled()
-		return installed
-	}
-	if tunOK && listsPrograms {
-		d.RunningPrograms = runningPrograms
-	}
 	// The app's own updates (Windows, Linux, macOS): this core is in core/
 	// of the app's folder, or in the macOS bundle's Contents/MacOS. After
 	// an update, an older TUN service updates itself.
-	refreshTun := false
 	if exe, err := os.Executable(); err == nil {
 		appDir := update.AppDir(exe)
 		if update.HasApp(appDir) {
@@ -170,7 +160,6 @@ func RunApp(paths service.DataPaths, verbose bool) error {
 		if why := update.Supported(appDir, paths.Dir, version.Current); why == "" {
 			d.Updater = update.New(update.Options{DataDir: paths.Dir, AppDir: appDir, Current: version.Current, Transports: d.UpdateTransports})
 			last := d.Updater.Status().Last
-			refreshTun = last != nil && last.OK
 			if last != nil && last.On {
 				// The proxy was on before the update (or the update that
 				// did not install): on again, as at a start with the
@@ -221,22 +210,10 @@ func RunApp(paths service.DataPaths, verbose bool) error {
 	defer stopEnd()
 	return runHosted(d, stop.ch,
 		func(ctx context.Context) {
-			// The TUN closes before the service stops (runHosted waits for
-			// this function), so the core's connections never fall into it.
-			tunDone := make(chan struct{})
-			go func() {
-				defer close(tunDone)
-				if d.TunSupported {
-					sync := newTunSync(d, bundledTun)
-					sync.refresh = refreshTun
-					sync.run(ctx)
-				}
-			}()
 			// The status is read from the service in this process, not
 			// through its API: the same view, without a request every
 			// interval.
 			sysproxy.follow(ctx, func() (service.TrayStatus, error) { return daemonTrayStatus(d) }, appPollInterval)
-			<-tunDone
 		},
 		cleanup)
 }
