@@ -59,9 +59,9 @@ func TestLoadKeepsDefaultsForOmittedFields(t *testing.T) {
 	}
 }
 
-// A relay set before network.api_relay_enabled existed stays in use; one
-// turned off keeps its address.
-func TestRelayEnabledByDefault(t *testing.T) {
+// A saved personal relay stays configured but is disabled until the user
+// explicitly enables it.
+func TestRelayDisabledByDefault(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
 	if err := os.WriteFile(path, []byte(`{"network":{"api_relay":"https://relay.example/"}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -70,12 +70,12 @@ func TestRelayEnabledByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Network.APIRelayInUse() != "https://relay.example/" {
-		t.Fatalf("a relay without the switch must stay in use: %+v", cfg.Network)
+	if cfg.Network.APIRelayEnabled || cfg.Network.APIRelayInUse() != "" || cfg.Network.APIRelay != "https://relay.example/" {
+		t.Fatalf("a configured relay must remain saved but disabled by default: %+v", cfg.Network)
 	}
-	cfg.Network.APIRelayEnabled = false
-	if cfg.Network.APIRelayInUse() != "" || cfg.Network.APIRelay == "" {
-		t.Fatalf("turned off: %+v", cfg.Network)
+	cfg.Network.APIRelayEnabled = true
+	if cfg.Network.APIRelayInUse() != "https://relay.example/" {
+		t.Fatalf("an explicitly enabled relay must be in use: %+v", cfg.Network)
 	}
 }
 
