@@ -298,6 +298,8 @@ type Network struct {
 	// (docs/relay: a Cloudflare Worker or a PHP file). The VPN traffic
 	// never uses it.
 	APIRelay string `json:"api_relay"`
+	// APIRelaySecret is sent only in the relay request header, never in the URL.
+	APIRelaySecret string `json:"api_relay_secret,omitempty"`
 	// APIRelayEnabled uses APIRelay (APIRelayInUse): while off, the address
 	// stays set. It controls only the personal relay, independently of the
 	// shared relay pool. On by default for an address already configured.
