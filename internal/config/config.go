@@ -222,15 +222,16 @@ type Network struct {
 	// from which each connection picks one. The server's name stays the TLS
 	// name and the certificate check (proxy.SetEdge).
 	Edge string `json:"edge,omitempty"`
-	// UpstreamProxy, when set, is the host:port of the user's own SOCKS5 proxy,
-	// such as a v2ray client on this device: every connection to Mozilla and to
-	// the control plane goes through it, with the names resolved there, for a
-	// network that blocks or slows Mozilla's servers. HTTP/3 is not used then:
-	// a SOCKS5 connection is TCP. UpstreamProxyUsername and
-	// UpstreamProxyPassword are its login, both or neither.
-	// UpstreamProxyEnabled uses it (UpstreamProxyInUse): while off, these stay
-	// set and the connections go directly.
+	// UpstreamProxy, when set, is the host:port of the user's own SOCKS5
+	// or HTTP CONNECT proxy. An empty UpstreamProxyType detects which it
+	// speaks (SOCKS5 first); a pasted socks5:// or http:// address selects
+	// its type. Every connection to Mozilla and the control plane goes
+	// through it, with names resolved there. HTTP/3 is not used: both proxy
+	// types carry TCP only. Username and password are both or neither.
+	// UpstreamProxyEnabled uses it (UpstreamProxyInUse): while off, these
+	// stay set and the connections go directly.
 	UpstreamProxyEnabled  bool   `json:"upstream_proxy_enabled"`
+	UpstreamProxyType     string `json:"upstream_proxy_type,omitempty"`
 	UpstreamProxy         string `json:"upstream_proxy"`
 	UpstreamProxyUsername string `json:"upstream_proxy_username"`
 	UpstreamProxyPassword string `json:"upstream_proxy_password"`
@@ -460,6 +461,31 @@ func Load(path string) (cfg Config, created bool, err error) {
 	return cfg, false, nil
 }
 
+// The kinds of upstream proxy (network.upstream_proxy_type).
+const (
+	UpstreamSOCKS5 = "socks5"
+	UpstreamHTTP   = "http"
+)
+
+// UpstreamProxyKind is network.upstream_proxy_type: "socks5", "http", or
+// "" to detect the kind the proxy speaks.
+func (n Network) UpstreamProxyKind() string { return n.UpstreamProxyType }
+
+// upstreamScheme is the kind named by a pasted address's scheme.
+func upstreamScheme(address string) string {
+	scheme, _, ok := strings.Cut(strings.TrimSpace(address), "://")
+	if !ok {
+		return ""
+	}
+	switch strings.ToLower(scheme) {
+	case "socks5", "socks5h", "socks":
+		return UpstreamSOCKS5
+	case "http":
+		return UpstreamHTTP
+	}
+	return ""
+}
+
 // CleanUpstreamProxy is network.upstream_proxy as typed or pasted, without the
 // spaces and the scheme that may come with it.
 func CleanUpstreamProxy(address string) string {
@@ -498,6 +524,9 @@ func (n Network) SharedRelayInUse() bool {
 // cleaned, on when an address comes where there was none, so that filling it
 // in is enough, and off without an address.
 func SettleUpstreamProxy(prev, next Network) Network {
+	if kind := upstreamScheme(next.UpstreamProxy); kind != "" {
+		next.UpstreamProxyType = kind
+	}
 	next.UpstreamProxy = CleanUpstreamProxy(next.UpstreamProxy)
 	next.UpstreamProxyUsername = strings.TrimSpace(next.UpstreamProxyUsername)
 	next.UpstreamProxyPassword = strings.TrimSpace(next.UpstreamProxyPassword)
@@ -514,6 +543,11 @@ func SettleUpstreamProxy(prev, next Network) Network {
 // empty (none), or the host:port of a SOCKS5 proxy that, while it is on, is not
 // this program's own port, which would send its connections back to itself.
 func ValidateUpstreamProxy(n Network, listen string) error {
+	switch n.UpstreamProxyType {
+	case "", UpstreamSOCKS5, UpstreamHTTP:
+	default:
+		return fmt.Errorf("upstream_proxy_type %q is neither socks5 nor http", n.UpstreamProxyType)
+	}
 	if n.UpstreamProxy == "" {
 		return nil
 	}
@@ -528,7 +562,7 @@ func ValidateUpstreamProxy(n Network, listen string) error {
 		return errors.New("the username and the password go together")
 	}
 	if len(n.UpstreamProxyUsername) > 255 || len(n.UpstreamProxyPassword) > 255 {
-		return errors.New("SOCKS5 takes no username or password longer than 255 bytes")
+		return errors.New("no username or password longer than 255 bytes")
 	}
 	ip := net.ParseIP(host)
 	if n.UpstreamProxyEnabled && (host == "localhost" || (ip != nil && (ip.IsLoopback() || ip.IsUnspecified()))) {
