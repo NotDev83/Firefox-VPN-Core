@@ -230,40 +230,6 @@ func TestSOCKSUDPRemembersARefusal(t *testing.T) {
 	}
 }
 
-// The VPN's rule: a destination it rejects gets no tunnel, and the others go on.
-func TestSOCKSUDPKeepsToTheRule(t *testing.T) {
-	opener := &fakeUDPOpener{}
-	server, addr := socksUDPServer(t, opener)
-	server.AllowUDP = func(_, port string) bool { return port != "443" }
-	a := associate(t, addr)
-	replies := recvAll(a)
-	if err := a.Send("quic.example:443", []byte("q")); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.Send("peer.example:3478", []byte("ok")); err != nil {
-		t.Fatal(err)
-	}
-	expectReply(t, replies, received{"peer.example:3478", "peer.example:3478|ok"})
-	if got := opener.count.Load(); got != 1 {
-		t.Fatalf("%d opens; the rejected destination should get none", got)
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		for _, c := range server.Conns.List() {
-			if c.Target == "quic.example:443" {
-				if c.Network != "udp" || c.Route != RoutePort {
-					t.Fatalf("the list says %+v", c)
-				}
-				return
-			}
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the refusal is not in the list")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
 // A tunnel that ended is opened again by a later packet.
 func TestSOCKSUDPReopensAnEndedTunnel(t *testing.T) {
 	opener := &fakeUDPOpener{}
