@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/armanlife/arman-vpn-client/core/internal/securefile"
 )
 
 func TestLoadCreatesDefaultConfig(t *testing.T) {
@@ -201,7 +203,7 @@ func TestLoadDropsRemovedSettingsAndNormalizesRecommended(t *testing.T) {
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "firefox_version") {
 		t.Fatalf("warnings = %v", warnings)
 	}
-	data, _ := os.ReadFile(path)
+	data, _ := securefile.ReadProtected(path)
 	if strings.Contains(string(data), "firefox_version") || strings.Contains(string(data), `"REC"`) {
 		t.Fatalf("the file must be rewritten: %s", data)
 	}
@@ -227,7 +229,7 @@ func TestLoadIgnoresAllowLocked(t *testing.T) {
 	if cfg.Proxy.AllowLocked || cfg.Proxy.Country != "GB" {
 		t.Fatalf("proxy = %+v", cfg.Proxy)
 	}
-	data, _ := os.ReadFile(path)
+	data, _ := securefile.ReadProtected(path)
 	if strings.Contains(string(data), "allow_locked") {
 		t.Fatalf("the file must be rewritten without allow_locked: %s", data)
 	}
@@ -442,7 +444,7 @@ func TestLoadRecoversFromACorruptFile(t *testing.T) {
 			if !strings.Contains(warned, "default settings") {
 				t.Fatalf("no warning: %q", warned)
 			}
-			kept, err := os.ReadFile(path + ".corrupt")
+			kept, err := securefile.ReadProtected(path + ".corrupt")
 			if content == "" {
 				if err == nil {
 					t.Fatal("an empty file needs no copy")
