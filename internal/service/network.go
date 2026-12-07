@@ -299,13 +299,11 @@ func (t *relayFallback) useRelay(why string) {
 // no relay is set.
 var apiRelayTransport http.RoundTripper
 
-// relayTransport sends each request to the relay, with the target URL in
-// the relay's url parameter (next to its own parameters, such as its secret),
-// and the method, headers, and body as they are; the relay forwards it and
-// answers with the target's response. The response keeps the original
-// request, so cookies and redirects resolve against the target. A relay
-// that refuses (docs/relay sets X-Relay-Error) is an error that names
-// the relay.
+// relayTransport sends the target URL and shared secret in headers only.
+// The URL contains only the configured Worker route and /v1/relay, so neither
+// sensitive value appears in URL logs. The relay forwards the request and
+// returns the target's response. The response keeps the original request,
+// so cookies and redirects resolve against the target.
 type relayTransport struct {
 	relay  *url.URL
 	secret string
