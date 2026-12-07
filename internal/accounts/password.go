@@ -165,7 +165,7 @@ type credentialsFile struct {
 
 func (s *Store) readCredentialsFileLocked(id string) (credentialsFile, error) {
 	var file credentialsFile
-	data, err := os.ReadFile(filepath.Join(s.dir, id, credentialsFileName))
+	data, err := securefile.ReadProtected(filepath.Join(s.dir, id, credentialsFileName))
 	if err != nil {
 		return file, err
 	}
@@ -180,5 +180,5 @@ func (s *Store) writeCredentialsFileLocked(id string, file credentialsFile) erro
 	if err != nil {
 		return err
 	}
-	return securefile.WritePrivate(filepath.Join(s.dir, id, credentialsFileName), append(data, '\n'))
+	return securefile.WriteProtected(filepath.Join(s.dir, id, credentialsFileName), append(data, '\n'))
 }
