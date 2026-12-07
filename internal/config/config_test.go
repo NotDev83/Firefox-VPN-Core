@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/armanlife/arman-vpn-client/core/internal/routing"
+	"github.com/armanlife/arman-vpn-client/core/internal/securefile"
 )
 
 func TestLoadCreatesDefaultConfig(t *testing.T) {
@@ -62,7 +63,7 @@ func TestLoadKeepsDefaultsForOmittedFields(t *testing.T) {
 
 // A relay set before network.api_relay_enabled existed stays in use; one
 // turned off keeps its address.
-func TestRelayEnabledByDefault(t *testing.T) {
+func TestRelayDisabledByDefault(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
 	if err := os.WriteFile(path, []byte(`{"network":{"api_relay":"https://relay.example/"}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -71,8 +72,8 @@ func TestRelayEnabledByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Network.APIRelayInUse() != "https://relay.example/" {
-		t.Fatalf("a relay without the switch must stay in use: %+v", cfg.Network)
+	if cfg.Network.APIRelayEnabled || cfg.Network.APIRelayInUse() != "" || cfg.Network.APIRelay != "https://relay.example/" {
+		t.Fatalf("a configured relay must remain saved but disabled by default: %+v", cfg.Network)
 	}
 	cfg.Network.APIRelayEnabled = false
 	if cfg.Network.APIRelayInUse() != "" || cfg.Network.APIRelay == "" {
@@ -204,7 +205,7 @@ func TestLoadDropsRemovedSettingsAndNormalizesRecommended(t *testing.T) {
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "firefox_version") {
 		t.Fatalf("warnings = %v", warnings)
 	}
-	data, _ := os.ReadFile(path)
+	data, _ := securefile.ReadProtected(path)
 	if strings.Contains(string(data), "firefox_version") || strings.Contains(string(data), `"REC"`) {
 		t.Fatalf("the file must be rewritten: %s", data)
 	}
@@ -230,7 +231,7 @@ func TestLoadIgnoresAllowLocked(t *testing.T) {
 	if cfg.Proxy.AllowLocked || cfg.Proxy.Country != "GB" {
 		t.Fatalf("proxy = %+v", cfg.Proxy)
 	}
-	data, _ := os.ReadFile(path)
+	data, _ := securefile.ReadProtected(path)
 	if strings.Contains(string(data), "allow_locked") {
 		t.Fatalf("the file must be rewritten without allow_locked: %s", data)
 	}
@@ -445,7 +446,7 @@ func TestLoadRecoversFromACorruptFile(t *testing.T) {
 			if !strings.Contains(warned, "default settings") {
 				t.Fatalf("no warning: %q", warned)
 			}
-			kept, err := os.ReadFile(path + ".corrupt")
+			kept, err := securefile.ReadProtected(path + ".corrupt")
 			if content == "" {
 				if err == nil {
 					t.Fatal("an empty file needs no copy")
