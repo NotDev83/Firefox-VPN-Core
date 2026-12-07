@@ -227,7 +227,6 @@ func TestBrowserSignInWaitsForConfirmation(t *testing.T) {
 	})
 }
 
-
 func TestSignInFailureExplainsDNSConfiguration(t *testing.T) {
 	problem := signInFailure(resolver.ErrServersOnly)
 	if problem.code != signInDNS || !strings.Contains(problem.text, "DNS servers did not answer") {

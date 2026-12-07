@@ -389,7 +389,6 @@ func TestIsBlockPage(t *testing.T) {
 	}
 }
 
-
 // A lookup that all configured servers fail identifies when enabling system
 // DNS fallback could fix the failure.
 func TestServersOnlyFailure(t *testing.T) {

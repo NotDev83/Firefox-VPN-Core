@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"strings"
-
 )
 
 // fastlyASN is Fastly's network, where Firefox VPN's exits are.

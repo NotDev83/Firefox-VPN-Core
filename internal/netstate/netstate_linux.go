@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
 )
 
 // connected looks for a default route (IPv4 or IPv6) on an interface

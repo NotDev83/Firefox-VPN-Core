@@ -9,7 +9,6 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-
 )
 
 // connected looks for an adapter that is up and has a default gateway.

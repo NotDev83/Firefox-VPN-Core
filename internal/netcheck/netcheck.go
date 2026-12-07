@@ -17,7 +17,6 @@ import (
 	"net/http"
 	"sync"
 	"time"
-
 )
 
 // Result is what a check found.

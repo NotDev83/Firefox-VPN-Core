@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"golang.org/x/net/proxy"
-
 )
 
 const (

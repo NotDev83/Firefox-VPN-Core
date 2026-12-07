@@ -524,7 +524,6 @@ func TestIPVersionDefaultsToAuto(t *testing.T) {
 	}
 }
 
-
 func TestLegacyRelaySecretMovesOutOfURL(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
 	raw := `{"network":{"api_relay":"https://relay.example/r/abc?secret=legacy&keep=yes"}}`

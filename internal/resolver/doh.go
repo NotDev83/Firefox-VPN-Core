@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"golang.org/x/net/dns/dnsmessage"
-
 )
 
 const (

@@ -43,8 +43,8 @@ type proxyEngine struct {
 	idle       idleState
 	// routed is what clients connect through: the controller, or directly
 	// for destinations the routing rules send there.
-	routed   *proxy.RoutedOpener
-	listener net.Listener
+	routed    *proxy.RoutedOpener
+	listener  net.Listener
 	transport string
 	// lastController is the last controller the engine ran, kept after it
 	// sleeps: its transport, which may differ from proxy.transport when
