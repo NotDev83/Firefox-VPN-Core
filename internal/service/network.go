@@ -134,7 +134,7 @@ func configureAPIRelay(n config.Network) error {
 	}
 	transport := &relayFallback{
 		direct: controlplane.QuickTransport(directWait),
-		relay:  &relayTransport{relay: relay, base: newRelayTLSFallback(base, n, relay.Hostname(), dialer.DialContext, nil)},
+		relay:  &relayTransport{relay: relay, secret: n.APIRelaySecret, base: newRelayTLSFallback(base, n, relay.Hostname(), dialer.DialContext, nil)},
 	}
 	controlplane.SetTransport(transport)
 	apiRelayTransport = transport
@@ -273,18 +273,22 @@ var apiRelayTransport http.RoundTripper
 // that refuses (docs/relay sets X-Relay-Error) is an error that names
 // the relay.
 type relayTransport struct {
-	relay *url.URL
-	base  http.RoundTripper
+	relay  *url.URL
+	secret string
+	base   http.RoundTripper
 }
 
 func (t *relayTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	target := *t.relay
-	query := target.Query()
-	query.Set("url", req.URL.String())
-	target.RawQuery = query.Encode()
+	target.Path = strings.TrimRight(target.Path, "/") + "/v1/relay"
+	target.RawPath = ""
+	target.RawQuery = ""
+	target.Fragment = ""
 	out := req.Clone(req.Context())
 	out.URL = &target
 	out.Host = ""
+	out.Header.Set("X-Relay-Secret", t.secret)
+	out.Header.Set("X-Relay-Target", req.URL.String())
 	resp, err := t.base.RoundTrip(out)
 	if err != nil {
 		return nil, fmt.Errorf("API relay %s: %w", t.relay.Host, err)
