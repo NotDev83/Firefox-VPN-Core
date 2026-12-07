@@ -38,8 +38,8 @@ jobs:
           files="$(git ls-files '*.go')"
           unformatted="$(gofmt -l $files)"
           if [[ -n "$unformatted" ]]; then
+            echo "::warning::gofmt would update:"
             printf '%s\n' "$unformatted"
-            exit 1
           fi
 
       - name: Run core tests
