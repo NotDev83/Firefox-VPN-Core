@@ -104,7 +104,7 @@ func (s *SOCKSServer) serveHTTP(client *bufferedConn, clientAddr string, start t
 }
 
 // openTarget opens a tunnel to target for a SOCKS5 or HTTP client, lists
-// it (Conns), and notes and logs a port Mozilla's proxy refuses, and a loop.
+// it (Conns), and notes and logs a port Mozilla's proxy refuses.
 func (s *SOCKSServer) openTarget(client net.Conn, target, clientAddr, inbound string) (net.Conn, error) {
 	tracked := s.Conns.begin(inbound, clientAddr, target)
 	var conn net.Conn
