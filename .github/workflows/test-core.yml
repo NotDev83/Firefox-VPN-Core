@@ -10,7 +10,7 @@ on:
       - ".github/workflows/test-core.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: core-verification-${{ github.ref }}
@@ -32,14 +32,17 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Check Go formatting
+      - name: Format Go sources
         shell: bash
         run: |
-          files="$(git ls-files '*.go')"
-          unformatted="$(gofmt -l $files)"
-          if [[ -n "$unformatted" ]]; then
-            echo "::warning::gofmt would update:"
-            printf '%s\n' "$unformatted"
+          mapfile -t files < <(git ls-files '*.go')
+          gofmt -w "${files[@]}"
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -u
+            git commit -m "style: format Core 20 Go sources"
+            git push origin HEAD:notdev-core20
           fi
 
       - name: Run core tests
