@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/armanlife/arman-vpn-client/core/internal/fxa"
+	"github.com/armanlife/arman-vpn-client/core/internal/securefile"
 )
 
 func TestPasswordIsEncryptedAndSurvivesTokenUpdates(t *testing.T) {
@@ -28,7 +29,7 @@ func TestPasswordIsEncryptedAndSurvivesTokenUpdates(t *testing.T) {
 	if err := store.SetPassword(acc.ID, secret); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "accounts", acc.ID, "credentials.json"))
+	raw, err := securefile.ReadProtected(filepath.Join(dir, "accounts", acc.ID, "credentials.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
