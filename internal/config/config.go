@@ -332,7 +332,7 @@ var Warn func(string)
 // recoverCorrupt handles a config.json that is not JSON at all (empty or
 // cut short by a crash, or edited into invalid JSON): the file is kept
 // as config.json.corrupt for the user, and the program starts with the
-// default settings rather than not at all, which on a phone would leave no
+// default settings rather than not at all, which could otherwise leave no
 // way to fix it. The accounts are kept apart and come back on their own.
 func recoverCorrupt(path string, data []byte, parseErr error) (Config, bool, error) {
 	kept := ""
