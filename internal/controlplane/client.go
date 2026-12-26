@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"sync/atomic"
 	"time"
 
 	utls "github.com/refraction-networking/utls"
@@ -148,8 +149,29 @@ func dial(ctx context.Context, network, address string) (net.Conn, error) {
 	return hellosplit.Wrap(conn), nil
 }
 
+// transportHolder is the shared client's transport behind an atomic
+// swap: SetTransport may be called while requests are in flight (a
+// settings change, a WARP reset), which assigning http.Client.Transport
+// directly would race (the client reads that field per request). A
+// request snapshots the transport it started with.
+type transportHolder struct {
+	current atomic.Pointer[transportBox]
+}
+
+type transportBox struct{ rt http.RoundTripper }
+
+func (h *transportHolder) RoundTrip(req *http.Request) (*http.Response, error) {
+	return h.current.Load().rt.RoundTrip(req)
+}
+
+var sharedTransport = &transportHolder{}
+
+func init() {
+	sharedTransport.current.Store(&transportBox{defaultTransport})
+}
+
 // client carries an explicit timeout so requests can never hang
-// indefinitely; SetTransport may replace its Transport. Its cookie jar holds
+// indefinitely; SetTransport swaps the holder's transport. Its cookie jar holds
 // the Fastly anti-bot challenge cookies earned by the FxA challenge solver.
 var client = func() *http.Client {
 	jar, err := cookiejar.New(nil)
@@ -159,7 +181,7 @@ var client = func() *http.Client {
 	return &http.Client{
 		Timeout:   clientTimeout,
 		Jar:       jar,
-		Transport: defaultTransport,
+		Transport: sharedTransport,
 	}
 }()
 
@@ -191,30 +213,30 @@ var ErrDirectHTTP2Unavailable = errors.New("direct HTTP/2 unavailable with a cus
 // is available only on the default route so it cannot skip a configured
 // API relay. The response body remains readable until the request deadline.
 func DoDirectHTTP2(req *http.Request) (*http.Response, error) {
-	if client.Transport != defaultTransport {
+	if !UsesDefaultTransport() {
 		return nil, ErrDirectHTTP2Unavailable
 	}
 	return directHTTP2Client.Do(req)
 }
 
 // SetTransport routes Firefox Accounts, Guardian, and Remote Settings
-// requests through transport (nil restores the default transport). It must
-// be called before any control plane request is issued, because the client
-// is shared process-wide.
+// requests through transport (nil restores the default transport). It
+// is safe to call while requests are in flight: they keep the
+// transport they started with.
 func SetTransport(transport http.RoundTripper) {
 	if transport == nil {
 		transport = defaultTransport
 	}
-	client.Transport = transport
+	sharedTransport.current.Store(&transportBox{transport})
 }
 
 // Transport returns the configured transport.
 func Transport() http.RoundTripper {
-	return client.Transport
+	return sharedTransport.current.Load().rt
 }
 
 // UsesDefaultTransport reports whether no external transport has been installed.
-func UsesDefaultTransport() bool { return client.Transport == defaultTransport }
+func UsesDefaultTransport() bool { return Transport() == defaultTransport }
 
 // Do sends req with the shared control plane client.
 func Do(req *http.Request) (*http.Response, error) {

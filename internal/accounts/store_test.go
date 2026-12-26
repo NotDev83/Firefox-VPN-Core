@@ -78,3 +78,56 @@ func TestStoredAutomaticRetryRequiresManualSignIn(t *testing.T) {
 		t.Fatalf("expected a manual sign-in, got %s (%s), retry at %v, error %v", got.Status, got.ReasonCode, got.RetryAt, err)
 	}
 }
+
+// The renewal loop re-reads the same quota every few minutes; an
+// unchanged reading must not rewrite the account file (fsynced) each
+// cycle. The stored check time still refreshes hourly, and a real
+// change always writes.
+func TestSaveStateSkipsUnchangedUsage(t *testing.T) {
+	dir := t.TempDir()
+	store, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acc, _, err := store.Add("a@example.com", &fxa.SavedTokens{AccessToken: "access", RefreshToken: "refresh"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := time.Date(2026, 1, 1, 12, 0, 0, 0, time.Local)
+	usage := Usage{LimitBytes: 100, RemainingBytes: 90, CheckedAt: checked}
+	acc.Usage = &usage
+	if err := store.SaveState(acc); err != nil {
+		t.Fatal(err)
+	}
+
+	// Same quota, checked 8 minutes later: no rewrite.
+	again := acc
+	again.Usage = &Usage{LimitBytes: 100, RemainingBytes: 90, CheckedAt: checked.Add(8 * time.Minute)}
+	if err := store.SaveState(again); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := store.Get(acc.ID)
+	if got.Usage == nil || !got.Usage.CheckedAt.Equal(checked) {
+		t.Fatalf("unchanged usage was rewritten: %+v", got.Usage)
+	}
+
+	// Two hours later the stored check time refreshes.
+	again.Usage = &Usage{LimitBytes: 100, RemainingBytes: 90, CheckedAt: checked.Add(2 * time.Hour)}
+	if err := store.SaveState(again); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = store.Get(acc.ID)
+	if got.Usage == nil || !got.Usage.CheckedAt.Equal(checked.Add(2*time.Hour)) {
+		t.Fatalf("a stale check time was not refreshed: %+v", got.Usage)
+	}
+
+	// A changed reading always writes.
+	again.Usage = &Usage{LimitBytes: 100, RemainingBytes: 80, CheckedAt: checked.Add(2*time.Hour + time.Minute)}
+	if err := store.SaveState(again); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = store.Get(acc.ID)
+	if got.Usage == nil || got.Usage.RemainingBytes != 80 {
+		t.Fatalf("a changed usage was not saved: %+v", got.Usage)
+	}
+}

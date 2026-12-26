@@ -65,7 +65,19 @@ func configureDNS(cfg config.DNS) error {
 // server-list, geo-file, and flag requests are affected; the VPN traffic
 // keeps talking to Mozilla's proxy directly. n.APIRelayECH hides the
 // relay's name with Encrypted Client Hello (echDialer).
+// lastWarpOnly and lastWarpAlways are network.warp_only and
+// network.warp_always as configureAPIRelay last applied them.
+var lastWarpOnly, lastWarpAlways atomic.Bool
+
+// configureAPIRelayMu serializes configureAPIRelay: it is called from
+// startup, from a settings save, and from resetWarp on the idle-WARP
+// watcher goroutine, and it swaps process-wide transports and the
+// apiRelayTransport global.
+var configureAPIRelayMu sync.Mutex
+
 func configureAPIRelay(n config.Network) error {
+	configureAPIRelayMu.Lock()
+	defer configureAPIRelayMu.Unlock()
 	hellosplit.Set(n.HelloSplit)
 	if err := proxy.SetEdge(n.Edge); err != nil {
 		return fmt.Errorf("network.edge: %w", err)
@@ -238,7 +250,7 @@ func (t *relayFallback) try(rt http.RoundTripper, req *http.Request) (*http.Resp
 
 // relayFirst reports whether requests go through the relay first now.
 func (t *relayFallback) relayFirst() bool {
-	network, _ := networkNow()
+	network, _ := currentNetworkNow()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if network != t.network || time.Now().After(t.relayUntil) {
@@ -252,7 +264,7 @@ func (t *relayFallback) relayFirst() bool {
 }
 
 func (t *relayFallback) useRelay(why string) {
-	network, _ := networkNow()
+	network, _ := currentNetworkNow()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.relayUntil.IsZero() {

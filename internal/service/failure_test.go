@@ -47,14 +47,14 @@ func TestCheckedFailure(t *testing.T) {
 // exit is inside_vpn; the answer is asked once for the network, not at
 // every retry, and again on another network.
 func TestCheckedFailureInsideVPN(t *testing.T) {
-	old, oldInside, oldNetwork := netcheck.Check, netcheck.InsideVPN, networkNow
-	t.Cleanup(func() { netcheck.Check, netcheck.InsideVPN, networkNow = old, oldInside, oldNetwork })
+	old, oldInside, oldNetwork := netcheck.Check, netcheck.InsideVPN, currentNetworkNowFunc()
+	t.Cleanup(func() { netcheck.Check, netcheck.InsideVPN = old, oldInside; setNetworkNow(oldNetwork) })
 	insideVPNSeen.at = time.Time{}
 	netcheck.Check = func(context.Context) netcheck.Result { return netcheck.Online }
 	asked := 0
 	netcheck.InsideVPN = func(context.Context) bool { asked++; return true }
 	network := "Wi-Fi"
-	networkNow = func() (string, bool) { return network, true }
+	setNetworkNow(func() (string, bool) { return network, true })
 
 	for range 3 {
 		if got := checkedFailure(proxy.FailureUnreachable); got != proxy.FailureInsideVPN {

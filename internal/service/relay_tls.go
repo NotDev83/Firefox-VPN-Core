@@ -67,7 +67,7 @@ func newRelayTLSFallback(primary *http.Transport, n config.Network, host string,
 		return conn, nil
 	}
 	route := &relayTLSFallback{primary: primary, tls12: fallback, host: host, wait: relayTLSAttemptWait, observe: observe,
-		network: func() string { key, _ := networkNow(); return key },
+		network: func() string { key, _ := currentNetworkNow(); return key },
 	}
 	if relayEdgeEligible(n, host) {
 		base := primary.Clone()

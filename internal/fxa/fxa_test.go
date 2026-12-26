@@ -3,6 +3,7 @@ package fxa
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -27,5 +28,12 @@ func TestNewFxaAPIErrorParsesErrno(t *testing.T) {
 	plain := newFxaAPIError(500, []byte("boom"))
 	if plain.Errno != 0 {
 		t.Fatalf("expected errno 0 for non-JSON body, got %d", plain.Errno)
+	}
+}
+
+func TestFxaAPIErrorRedactedDropsBody(t *testing.T) {
+	e := newFxaAPIError(400, []byte(`{"errno":102,"message":"CANARY body"}`))
+	if got := e.Redacted(); strings.Contains(got, "CANARY") || !strings.Contains(got, "errno 102") {
+		t.Fatalf("Redacted must drop the body but keep status/errno, got %q", got)
 	}
 }

@@ -118,8 +118,11 @@ func (d *Daemon) measureLocations(ctx context.Context, token string, codes []str
 	}
 	targets := proxy.FilterTargets(proxy.PingTargets(countries), codes)
 	now := time.Now()
-	if network, _ := networkNow(); network != d.pingSkipNetwork {
-		d.pingSkip, d.pingSkipNetwork = nil, network
+	// The skips belong to one network: another network tests every
+	// location again.
+	way, _ := currentNetworkNow()
+	if way != d.pingSkipNetwork {
+		d.pingSkip, d.pingSkipNetwork = nil, way
 	}
 	measure := make([]proxy.Candidate, 0, len(targets))
 	for _, target := range targets {

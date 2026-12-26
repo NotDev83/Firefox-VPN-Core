@@ -55,6 +55,14 @@ func (e *HTTPError) Error() string {
 	return fmt.Sprintf("%s returned HTTP %d: %s", e.Operation, e.StatusCode, e.Body)
 }
 
+// Redacted is Error without the response body, for non-verbose logs.
+func (e *HTTPError) Redacted() string {
+	if kind := e.kind(); kind != nil {
+		return fmt.Sprintf("%s returned HTTP %d (%s)", e.Operation, e.StatusCode, kind)
+	}
+	return fmt.Sprintf("%s returned HTTP %d", e.Operation, e.StatusCode)
+}
+
 func (e *HTTPError) kind() error {
 	switch {
 	case e.StatusCode == http.StatusUnauthorized:

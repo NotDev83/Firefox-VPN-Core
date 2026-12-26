@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -94,7 +95,21 @@ func Err(err error) string {
 	if errors.As(err, &r) {
 		return r.Redacted()
 	}
-	return err.Error()
+	return scrubURLSecrets(err.Error())
+}
+
+// scrubURLSecrets drops userinfo and query strings from URLs in an error
+// text: a relay URL carries its secret in the query (?secret=...), and
+// net/http's *url.Error embeds the full URL. The scheme, host and path
+// stay, which is what a log reader needs to place the failure.
+var (
+	urlUserinfoPattern = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s"'<>/@]+@`)
+	urlQueryPattern    = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>]+?)\?[^\s"'<>]*`)
+)
+
+func scrubURLSecrets(s string) string {
+	s = urlUserinfoPattern.ReplaceAllString(s, "$1")
+	return urlQueryPattern.ReplaceAllString(s, "$1")
 }
 
 // redacter is an error that can describe itself without sensitive details,

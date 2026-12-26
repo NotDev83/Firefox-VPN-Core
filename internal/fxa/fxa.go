@@ -93,6 +93,15 @@ func (e *fxaAPIError) Error() string {
 	return fmt.Sprintf("FxA request failed (HTTP %d): %s", e.Status, e.Body)
 }
 
+// Redacted is Error without the response body, for non-verbose logs: the
+// body is server text that can echo the submitted email back.
+func (e *fxaAPIError) Redacted() string {
+	if e.Errno != 0 {
+		return fmt.Sprintf("FxA error (HTTP %d, errno %d)", e.Status, e.Errno)
+	}
+	return fmt.Sprintf("FxA request failed (HTTP %d)", e.Status)
+}
+
 // ErrReauthRequired signals that FxA permanently rejected the stored
 // credential (refresh token or session token), e.g. after the session was
 // revoked server-side. Retrying cannot help; the user must sign in again.

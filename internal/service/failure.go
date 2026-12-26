@@ -65,7 +65,7 @@ var insideVPNSeen struct {
 
 // insideVPN is netcheck.InsideVPN, kept for the current network.
 func insideVPN() bool {
-	network, _ := networkNow()
+	network, _ := currentNetworkNow()
 	s := &insideVPNSeen
 	s.Lock()
 	if !s.at.IsZero() && s.network == network && time.Since(s.at) < insideVPNTTL {

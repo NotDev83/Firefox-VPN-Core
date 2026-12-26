@@ -221,7 +221,7 @@ func (a *automaticRelays) recover(req *http.Request) (*http.Response, error) {
 		return nil, ctx.Err()
 	}
 	a.load(ctx)
-	network, _ := networkNow()
+	network, _ := currentNetworkNow()
 	if network != a.networkKey {
 		a.active = ""
 		clear(a.badUntil)

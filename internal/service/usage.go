@@ -19,14 +19,17 @@ import (
 // Mozilla and directly (routing rules). The engine's counters
 // (proxy.Traffic) are sampled every few seconds and what they gained is
 // added to the day of the sample, in local time. Every day is kept in
-// usage.json until the usage is reset (a day is a few dozen bytes). Each
-// account's own use is Mozilla's (the Accounts page), so none is kept here.
+// usage.json until the usage is reset. This is a decision, not an
+// oversight: a day is a few dozen bytes, so even ten years stay well
+// under a megabyte; do not add a limit on the days kept. Each account's
+// own use is Mozilla's (the Accounts page), so none is kept here.
 
 const (
 	usageSampleEvery = 5 * time.Second
-	// usageSaveEvery spaces the writes; a stopping engine and a stopping
-	// program write at once.
-	usageSaveEvery = time.Minute
+	// usageSaveEvery spaces the writes, since each save rewrites the whole
+	// file: five minutes, which a daily statistic does not miss; a
+	// stopping engine and a stopping program write at once.
+	usageSaveEvery = 5 * time.Minute
 )
 
 // UsageBytes is what clients sent (up) and received (down).

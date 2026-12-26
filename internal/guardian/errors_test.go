@@ -74,3 +74,13 @@ func TestParseRetryAfterAcceptsHTTPDate(t *testing.T) {
 		t.Fatalf("expected 0 for invalid value, got %s", got)
 	}
 }
+
+func TestHTTPErrorRedactedDropsBody(t *testing.T) {
+	e := &HTTPError{Operation: "fetch pass", StatusCode: http.StatusUnauthorized, Body: "secret-body"}
+	if got := e.Redacted(); strings.Contains(got, "secret-body") || !strings.Contains(got, "401") {
+		t.Fatalf("Redacted must drop the body but keep the status, got %q", got)
+	}
+	if !strings.Contains(e.Error(), "secret-body") {
+		t.Fatal("Error itself still carries the body for callers that need it")
+	}
+}

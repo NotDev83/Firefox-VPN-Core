@@ -214,9 +214,37 @@ func (s *Store) SaveState(acc Account) error {
 	if err != nil {
 		return err
 	}
+	changed := current.Status != acc.Status || current.Reason != acc.Reason ||
+		!current.RetryAt.Equal(acc.RetryAt) ||
+		current.ReasonCode != acc.ReasonCode || current.ReasonDetail != acc.ReasonDetail ||
+		usageChangedMaterially(current.Usage, acc.Usage)
+	if !changed && !usageCheckStale(current.Usage, acc.Usage) {
+		// Only the usage reading's timestamp moved (the renewal loop's
+		// ~8-minute re-read of the same quota): rewriting the file
+		// fsynced every cycle wears flash and buys nothing. The stored
+		// check time is refreshed at most hourly below.
+		return nil
+	}
 	current.Status, current.Reason, current.RetryAt, current.Usage = acc.Status, acc.Reason, acc.RetryAt, acc.Usage
 	current.ReasonCode, current.ReasonDetail = acc.ReasonCode, acc.ReasonDetail
 	return s.writeAccountLocked(current)
+}
+
+// usageChangedMaterially reports whether next differs from prev in
+// anything but CheckedAt.
+func usageChangedMaterially(prev, next *Usage) bool {
+	if prev == nil || next == nil {
+		return (prev == nil) != (next == nil)
+	}
+	return prev.Unlimited != next.Unlimited || prev.LimitBytes != next.LimitBytes ||
+		prev.RemainingBytes != next.RemainingBytes || !prev.ResetAt.Equal(next.ResetAt)
+}
+
+// usageCheckStale reports whether the stored reading's CheckedAt is at
+// least an hour behind the new one, so an unchanged reading is still
+// re-persisted hourly instead of ageing without bound on disk.
+func usageCheckStale(stored, next *Usage) bool {
+	return stored != nil && next != nil && next.CheckedAt.Sub(stored.CheckedAt) >= time.Hour
 }
 
 // SaveDevice stores the account's device record and keeps the rest of the
@@ -239,6 +267,9 @@ func (s *Store) SaveUsage(id string, usage Usage) error {
 	current, err := s.readAccountLocked(id)
 	if err != nil {
 		return err
+	}
+	if !usageChangedMaterially(current.Usage, &usage) && !usageCheckStale(current.Usage, &usage) {
+		return nil
 	}
 	current.Usage = &usage
 	return s.writeAccountLocked(current)

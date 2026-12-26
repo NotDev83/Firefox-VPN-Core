@@ -27,7 +27,7 @@ func init() {
 	// The network wait must not depend on the test machine's network.
 	networkConnected = func() bool { return true }
 	// Nor may the test machine's networks changing restart anything.
-	networkNow = func() (string, bool) { return "", false }
+	setNetworkNow(func() (string, bool) { return "", false })
 	// Nor may a failure check the real internet.
 	netcheck.Check = func(context.Context) netcheck.Result { return netcheck.Unknown }
 	netcheck.InsideVPN = func(context.Context) bool { return false }

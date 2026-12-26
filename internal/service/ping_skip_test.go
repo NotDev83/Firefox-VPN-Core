@@ -21,9 +21,9 @@ func pingCountry(code string) serverlist.Country {
 // measured again on another network.
 func TestSlowLocationsAreSkippedForAWhile(t *testing.T) {
 	network := "home"
-	oldNetwork, oldPing := networkNow, pingLocations
-	t.Cleanup(func() { networkNow, pingLocations = oldNetwork, oldPing })
-	networkNow = func() (string, bool) { return network, true }
+	oldNetwork, oldPing := currentNetworkNowFunc(), pingLocations
+	t.Cleanup(func() { pingLocations = oldPing; setNetworkNow(oldNetwork) })
+	setNetworkNow(func() (string, bool) { return network, true })
 
 	figures := map[string]int64{"NL": 80, "US": 300, "JP": 0} // JP answers nothing
 	var measured []string
@@ -90,9 +90,9 @@ func TestSlowLocationsAreSkippedForAWhile(t *testing.T) {
 // The locations that answered fastest last time are measured first, and a
 // follower hears the order and each location as it comes.
 func TestMeasurementStartsWithLastFastestAndReportsProgress(t *testing.T) {
-	oldNetwork, oldPing := networkNow, pingLocations
-	t.Cleanup(func() { networkNow, pingLocations = oldNetwork, oldPing })
-	networkNow = func() (string, bool) { return "home", true }
+	oldNetwork, oldPing := currentNetworkNowFunc(), pingLocations
+	t.Cleanup(func() { pingLocations = oldPing; setNetworkNow(oldNetwork) })
+	setNetworkNow(func() (string, bool) { return "home", true })
 	pingLocations = func(_ context.Context, targets []proxy.Candidate, _ string, update func(proxy.LocationPing)) []proxy.LocationPing {
 		var out []proxy.LocationPing
 		for _, c := range targets {

@@ -11,14 +11,14 @@ import (
 func TestWatchNetworkSeesAChange(t *testing.T) {
 	var mu sync.Mutex
 	reading := "Wi-Fi=192.168.1.100,gw 192.168.1.1"
-	oldNow, oldInterval := networkNow, networkWatchInterval
-	networkNow = func() (string, bool) {
+	oldNow, oldInterval := currentNetworkNowFunc(), time.Duration(networkWatchInterval.Load())
+	setNetworkNow(func() (string, bool) {
 		mu.Lock()
 		defer mu.Unlock()
 		return reading, true
-	}
-	networkWatchInterval = 10 * time.Millisecond
-	t.Cleanup(func() { networkNow, networkWatchInterval = oldNow, oldInterval })
+	})
+	networkWatchInterval.Store(int64(10 * time.Millisecond))
+	t.Cleanup(func() { setNetworkNow(oldNow); networkWatchInterval.Store(int64(oldInterval)) })
 
 	d := newTestDaemon(t)
 	go d.watchNetwork()
